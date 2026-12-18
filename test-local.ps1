@@ -14,7 +14,7 @@ param(
     [string]$AdbTarget = "127.0.0.1:58526"
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 
 $adb = if (Test-Path "C:\platform-tools\adb.exe") {
     "C:\platform-tools\adb.exe"
@@ -29,21 +29,35 @@ if (-not $adb) {
 
 Write-Host "=== VIDEON — Simulador Local (Windows WSA / Emulador) ===" -ForegroundColor Cyan
 
-# 1. Inicia o Windows Subsystem for Android (WSA) se instalado e conecta via ADB
+# 1. Inicia o Windows Subsystem for Android (WSA) se instalado e aguarda a porta ADB ficar pronta (ate 30s)
 $wsa = "$env:LOCALAPPDATA\Microsoft\WindowsApps\WsaClient.exe"
 if ((Test-Path $wsa) -and ($AdbTarget -eq "127.0.0.1:58526")) {
-    Write-Host "[1/5] Verificando Windows Subsystem for Android (WSA)..." -ForegroundColor Yellow
-    Start-Process $wsa -ArgumentList "/launch wsa://system" -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 3
+    Write-Host "[1/5] Iniciando Windows Subsystem for Android (WSA)..." -ForegroundColor Yellow
+    Start-Process $wsa -ArgumentList "/launch wsa://com.android.settings" -ErrorAction SilentlyContinue
 }
 
-Write-Host "[2/5] Conectando ADB em $AdbTarget..." -ForegroundColor Yellow
-& $adb connect $AdbTarget | Out-Host
-$devices = (& $adb devices) -join "`n"
-if ($devices -notmatch "\tdevice") {
+Write-Host "[2/5] Aguardando ADB em $AdbTarget..." -ForegroundColor Yellow
+$connected = $false
+for ($attempt = 1; $attempt -le 15; $attempt++) {
+    $out = (& $adb connect $AdbTarget 2>&1) -join "`n"
+    $devices = (& $adb devices) -join "`n"
+    if ($devices -match "\tdevice") {
+        Write-Host "Conectado ao WSA/Emulador com sucesso!" -ForegroundColor Green
+        $connected = $true
+        break
+    }
+    if ($devices -match "\tunauthorized") {
+        Write-Host "  Aguardando autorizacao na tela do WSA (clique em Permitir)..." -ForegroundColor Yellow
+    } else {
+        Write-Host "  Aguardando inicializacao do subsistema ($attempt/15)..." -ForegroundColor DarkGray
+    }
+    Start-Sleep -Seconds 2
+}
+
+if (-not $connected) {
     Write-Host ""
     Write-Host "Nenhum emulador/WSA conectado ainda!" -ForegroundColor Red
-    Write-Host "Dica WSA: abra 'Configurações do Subsistema Windows para Android' -> Avançado -> ative 'Modo de Desenvolvedor'." -ForegroundColor Yellow
+    Write-Host "Dica WSA: na janela 'Subsistema Windows para Android' -> Configuracoes avancadas -> clique em 'Gerenciar configuracoes de desenvolvedor' (isso liga a VM do Android) e rode novamente." -ForegroundColor Yellow
     Write-Host "Dica Emulador: se usar Android Studio / BlueStacks / LDPlayer, passe -AdbTarget 127.0.0.1:5555" -ForegroundColor Yellow
     exit 1
 }
@@ -55,7 +69,12 @@ if ([string]::IsNullOrWhiteSpace($ApkPath)) {
     $ApkPath = Join-Path $localDir "videon-x86_64-release.apk"
     $url = "https://github.com/hellytonaugusto-bit/Auto-Cine-Play/releases/latest/download/videon-x86_64-release.apk"
     Write-Host "[3/5] Baixando última versão Release x86_64 do GitHub..." -ForegroundColor Yellow
-    Invoke-WebRequest -Uri $url -OutFile $ApkPath -UseBasicParsing
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    & curl.exe -L -f -o $ApkPath $url
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERRO ao baixar $url (verifique se o workflow do GitHub Actions já concluiu e publicou o Release, ou se o repositório é privado)." -ForegroundColor Red
+        exit 1
+    }
 }
 
 if (-not (Test-Path $ApkPath)) {

@@ -2,11 +2,16 @@
 -keep class org.videolan.libvlc.** { *; }
 -dontwarn org.videolan.libvlc.**
 
-# Preserva componentes Android registrados dinamicamente / via Manifest
+# Preserva componentes Android registrados via Manifest
 -keep class com.autocine.player.receiver.BootReceiver { *; }
 -keep class com.autocine.player.service.VideoPlaybackService { *; }
+-keep class com.autocine.player.MainActivity { *; }
 
-# Otimizações agressivas de bytecode para hardware 32-bit
--optimizationpasses 3
--repackageclasses 'o'
--allowaccessmodification
+# Evita falha no R8 por referências opcionais em bibliotecas AndroidX/Kotlin/libVLC
+-dontwarn androidx.**
+-dontwarn kotlin.**
+-dontwarn kotlinx.**
+-dontwarn javax.**
+-dontwarn java.**
+-dontwarn sun.**
+-dontwarn org.slf4j.**
