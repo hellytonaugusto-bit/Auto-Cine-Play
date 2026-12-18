@@ -13,6 +13,7 @@ import com.autocine.player.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -46,8 +47,44 @@ sealed class UpdateStatus {
  */
 object AppUpdateManager {
 
-    private const val CONNECT_TIMEOUT_MS = 8_000
-    private const val READ_TIMEOUT_MS = 15_000
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 45_000
+    private const val MAX_REDIRECTS = 6
+
+    private fun openFollowingRedirects(
+        urlString: String,
+        accept: String? = null,
+        identityEncoding: Boolean = false
+    ): HttpURLConnection {
+        var currentUrl = urlString
+        for (hop in 0..MAX_REDIRECTS) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "VIDEON/${BuildConfig.VERSION_NAME}")
+                if (accept != null) {
+                    setRequestProperty("Accept", accept)
+                }
+                if (identityEncoding) {
+                    setRequestProperty("Accept-Encoding", "identity")
+                }
+            }
+            val code = conn.responseCode
+            if (code in 301..303 || code == 307 || code == 308) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw IllegalStateException("Redirecionamento inválido (HTTP $code)")
+                }
+                currentUrl = URL(URL(currentUrl), location).toString()
+                continue
+            }
+            return conn
+        }
+        throw IllegalStateException("Muitos redirecionamentos ao conectar ao servidor.")
+    }
 
     fun isNetworkAvailable(context: Context): Boolean {
         val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -65,14 +102,11 @@ object AppUpdateManager {
         }
 
         val rawJson = runCatching {
-            val conn = (URL(BuildConfig.UPDATE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "VIDEON/${BuildConfig.VERSION_NAME}")
-            }
+            val conn = openFollowingRedirects(
+                urlString = BuildConfig.UPDATE_MANIFEST_URL,
+                accept = "application/json",
+                identityEncoding = false
+            )
             try {
                 if (conn.responseCode !in 200..299) {
                     return@withContext UpdateStatus.Error("Nenhuma atualização publicada ainda (HTTP ${conn.responseCode}).")
@@ -146,13 +180,11 @@ object AppUpdateManager {
             updatesDir.listFiles()?.forEach { it.delete() }
 
             val outFile = File(updatesDir, "videon-${info.versionCode}-${info.abi}.apk")
-            val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = 30_000
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "VIDEON/${BuildConfig.VERSION_NAME}")
-            }
+            val conn = openFollowingRedirects(
+                urlString = info.apkUrl,
+                accept = "application/octet-stream",
+                identityEncoding = true
+            )
             try {
                 if (conn.responseCode !in 200..299) {
                     throw IllegalStateException("Erro no download (HTTP ${conn.responseCode})")
@@ -162,8 +194,8 @@ object AppUpdateManager {
                 var lastReportedPct = -1
 
                 conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
+                    BufferedOutputStream(FileOutputStream(outFile), 64 * 1024).use { output ->
+                        val buffer = ByteArray(64 * 1024)
                         while (true) {
                             val read = input.read(buffer)
                             if (read <= 0) break
@@ -215,18 +247,34 @@ object AppUpdateManager {
     }
 
     fun launchApkInstaller(context: Context, apkFile: File): Boolean {
-        return runCatching {
-            val apkUri = FileProvider.getUriForFile(
+        val apkUri = runCatching {
+            FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
                 apkFile
             )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+        }.getOrNull() ?: return false
+
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launchedView = runCatching {
+            context.startActivity(viewIntent)
+            true
+        }.getOrDefault(false)
+        if (launchedView) return true
+
+        @Suppress("DEPRECATION")
+        val legacyIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            data = apkUri
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+        }
+        return runCatching {
+            context.startActivity(legacyIntent)
             true
         }.getOrDefault(false)
     }

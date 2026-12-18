@@ -82,29 +82,29 @@ if (-not (Test-Path $ApkPath)) {
     exit 1
 }
 
-# 3. Instala o APK real
+# 3. Instala o APK real especificando o alvo (-s $AdbTarget) para evitar erro "more than one device"
 Write-Host "[4/5] Instalando VIDEON ($ApkPath)..." -ForegroundColor Yellow
-& $adb install -r -g $ApkPath | Out-Host
+& $adb -s $AdbTarget install -r -g $ApkPath | Out-Host
 
 # Concede permissões de brilho/sobreposição para testar tudo imediatamente no notebook
-& $adb shell appops set com.videon.player SYSTEM_ALERT_WINDOW allow 2>$null
-& $adb shell appops set com.videon.player WRITE_SETTINGS allow 2>$null
-& $adb shell appops set com.videon.player MANAGE_EXTERNAL_STORAGE allow 2>$null
+& $adb -s $AdbTarget shell appops set com.videon.player SYSTEM_ALERT_WINDOW allow 2>$null
+& $adb -s $AdbTarget shell appops set com.videon.player WRITE_SETTINGS allow 2>$null
+& $adb -s $AdbTarget shell appops set com.videon.player MANAGE_EXTERNAL_STORAGE allow 2>$null
 
 # Opcional: envia pasta de vídeos do notebook para /sdcard/Movies/VIDEON_TEST
 if (-not [string]::IsNullOrWhiteSpace($PushVideosFolder) -and (Test-Path $PushVideosFolder)) {
     Write-Host "Enviando vídeos de teste de '$PushVideosFolder' para /sdcard/Movies/VIDEON_TEST..." -ForegroundColor Yellow
-    & $adb shell mkdir -p /sdcard/Movies/VIDEON_TEST
-    & $adb push "$PushVideosFolder\." /sdcard/Movies/VIDEON_TEST/ | Out-Host
+    & $adb -s $AdbTarget shell mkdir -p /sdcard/Movies/VIDEON_TEST
+    & $adb -s $AdbTarget push "$PushVideosFolder\." /sdcard/Movies/VIDEON_TEST/ | Out-Host
 }
 
 # 4. Abre o VIDEON em paisagem e exibe uso real de RAM
 Write-Host "[5/5] Abrindo VIDEON..." -ForegroundColor Green
-& $adb shell am start -n com.videon.player/com.autocine.player.MainActivity | Out-Host
+& $adb -s $AdbTarget shell am start -n com.videon.player/com.autocine.player.MainActivity | Out-Host
 Start-Sleep -Seconds 3
 
 Write-Host "`n--- Consumo de Memória RAM (VIDEON) ---" -ForegroundColor Cyan
-& $adb shell dumpsys meminfo com.videon.player | Select-String -Pattern "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" | Out-Host
+& $adb -s $AdbTarget shell dumpsys meminfo com.videon.player | Select-String -Pattern "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" | Out-Host
 
 Write-Host "`nPronto! Para acompanhar logs em tempo real, rode:" -ForegroundColor Green
-Write-Host "  $adb logcat -s VLC:W AndroidRuntime:E ActivityManager:I" -ForegroundColor White
+Write-Host "  $adb -s $AdbTarget logcat -s VLC:W AndroidRuntime:E ActivityManager:I" -ForegroundColor White

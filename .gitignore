@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+local.properties
+local-test/
+.gradle/
+app/build/

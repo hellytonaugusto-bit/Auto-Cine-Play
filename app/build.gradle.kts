@@ -34,7 +34,13 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
         create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
             val keystorePath = System.getenv("VIDEON_KEYSTORE_PATH")
             if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
@@ -95,9 +101,33 @@ android {
     }
 
     packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        jniLibs {
+            // Compacta libvlc.so dentro do APK (~42 MB -> ~19 MB): download 2x mais rápido
+            // e instalação imediata sem engasgar em ROMs de centrais multimídia 32-bit.
+            useLegacyPackaging = true
         }
+        resources {
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "assets/dexopt/baseline.prof",
+                "assets/dexopt/baseline.profm",
+                "META-INF/androidx.profileinstaller_profileinstaller.version"
+            )
+        }
+    }
+}
+
+configurations.configureEach {
+    // Evita bundling de baseline.prof / ProfileInstaller que trava o dex2oat na tela "Instalando..."
+    // em centrais multimídia 32-bit com CPU/eMMC modestos (ex: Essgoo).
+    exclude(group = "androidx.profileinstaller", module = "profileinstaller")
+}
+
+// Desabilita a geração de assets/dexopt/baseline.prof no Release para que o PackageInstaller
+// da central multimídia conclua a instalação em poucos segundos sem travar em dex2oat síncrono.
+tasks.configureEach {
+    if (name == "compileReleaseArtProfile" || name == "mergeReleaseArtProfile") {
+        enabled = false
     }
 }
 
@@ -116,9 +146,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-
-    // ProfileInstaller para acelerar compilação AOT do Compose no dispositivo
-    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // libVLC completa (H.264, H.265/HEVC, VP9, MPEG-4, AC3, DTS, AAC, MP3, MKV, AVI, MOV, WMV, FLV, TS, 3GP)
     implementation("org.videolan.android:libvlc-all:3.6.0")

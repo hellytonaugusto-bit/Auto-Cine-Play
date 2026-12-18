@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.autocine.player.BuildConfig
 import com.autocine.player.data.FolderEntry
 import com.autocine.player.data.StorageRepository
@@ -1837,42 +1840,66 @@ private fun AllFoldersFilterDialog(
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E1420),
-        titleContentColor = Color.White,
-        title = {
-            Text(
-                text = "Selecionar Pastas para \"Todas\"",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFF0E1420),
+            border = BorderStroke(1.dp, Color(0x2BFFFFFF)),
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .fillMaxHeight(0.88f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 18.dp)
+            ) {
+                // Cabeçalho amplo com título e atalhos rápidos na mesma linha
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    TextButton(onClick = { draftSelected = allFolderIds }) {
-                        Text("Marcar todas", color = palette.accent)
-                    }
-                    TextButton(onClick = { draftSelected = emptySet() }) {
-                        Text("Limpar", color = Color(0xFF94A3B8))
-                    }
-                    if (hasExpandedNodes) {
-                        TextButton(
-                            onClick = {
-                                expandedGroups = emptySet()
-                                expandedFolderIds = emptySet()
+                    Text(
+                        text = "Selecionar Pastas para \"Todas\"",
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { draftSelected = allFolderIds }) {
+                            Text("Marcar todas", color = palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = { draftSelected = emptySet() }) {
+                            Text("Limpar", color = Color(0xFFCBD5E1), fontSize = 14.sp)
+                        }
+                        if (hasExpandedNodes) {
+                            TextButton(
+                                onClick = {
+                                    expandedGroups = emptySet()
+                                    expandedFolderIds = emptySet()
+                                }
+                            ) {
+                                Text("Recolher", color = Color(0xFFCBD5E1), fontSize = 14.sp)
                             }
-                        ) {
-                            Text("Recolher", color = Color(0xFF94A3B8))
                         }
                     }
                 }
 
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = Color(0x18FFFFFF))
+                Spacer(Modifier.height(10.dp))
+
+                // Lista ampla ocupando toda a área central do modal para navegar/expandir pastas com folga
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
                     groups.forEach { group ->
                         val isGroupExpanded = group.label in expandedGroups
                         val (groupIds, totalVideosInGroup) = groupMetadata[group.label] ?: (emptySet<String>() to 0)
@@ -1889,10 +1916,10 @@ private fun AllFoldersFilterDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .clip(IconBoxShape12)
+                                    .padding(vertical = 5.dp)
+                                    .clip(RowShape14)
                                     .background(Color(0xFF151E2E))
-                                    .border(1.dp, SubtleBorderColor, IconBoxShape12)
+                                    .border(1.dp, SubtleBorderColor, RowShape14)
                                     .clickable {
                                         expandedGroups = if (isGroupExpanded) {
                                             expandedGroups - group.label
@@ -1900,7 +1927,7 @@ private fun AllFoldersFilterDialog(
                                             expandedGroups + group.label
                                         }
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp)
                             ) {
                                 Icon(
                                     imageVector = if (isGroupExpanded) {
@@ -1910,7 +1937,7 @@ private fun AllFoldersFilterDialog(
                                     },
                                     contentDescription = if (isGroupExpanded) "Recolher ${group.label}" else "Expandir ${group.label}",
                                     tint = palette.accent,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(30.dp)
                                 )
                                 Checkbox(
                                     checked = allInGroupSelected,
@@ -1927,14 +1954,14 @@ private fun AllFoldersFilterDialog(
                                     imageVector = groupIcon,
                                     contentDescription = null,
                                     tint = palette.accent,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = group.label,
                                         color = Color.White,
-                                        fontSize = 15.sp,
+                                        fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1942,7 +1969,7 @@ private fun AllFoldersFilterDialog(
                                     Text(
                                         text = "$selectedCount/${group.folders.size} pastas · $totalVideosInGroup vídeos",
                                         color = Color(0xFF94A3B8),
-                                        fontSize = 12.sp
+                                        fontSize = 13.sp
                                     )
                                 }
                             }
@@ -1960,12 +1987,15 @@ private fun AllFoldersFilterDialog(
                                 val checked = folder.id in draftSelected
                                 val hasSubfolders = folder.id in hasChildrenSet
                                 val isFolderExpanded = folder.id in expandedFolderIds
-                                val indentDp = (16 + folder.depth * 18).coerceAtMost(96)
+                                val indentDp = (18 + folder.depth * 24).coerceAtMost(140)
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                        .clip(IconBoxShape12)
+                                        .background(if (checked) Color(0x1438BDF8) else Color.Transparent)
                                         .clickable {
                                             draftSelected = if (checked) {
                                                 draftSelected - folder.id
@@ -1973,7 +2003,7 @@ private fun AllFoldersFilterDialog(
                                                 draftSelected + folder.id
                                             }
                                         }
-                                        .padding(start = indentDp.dp, top = 4.dp, bottom = 4.dp, end = 6.dp)
+                                        .padding(start = indentDp.dp, top = 8.dp, bottom = 8.dp, end = 10.dp)
                                 ) {
                                     if (hasSubfolders) {
                                         IconButton(
@@ -1984,7 +2014,7 @@ private fun AllFoldersFilterDialog(
                                                     expandedFolderIds + folder.id
                                                 }
                                             },
-                                            modifier = Modifier.size(36.dp)
+                                            modifier = Modifier.size(44.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (isFolderExpanded) {
@@ -1994,11 +2024,11 @@ private fun AllFoldersFilterDialog(
                                                 },
                                                 contentDescription = if (isFolderExpanded) "Recolher ${folder.name}" else "Expandir ${folder.name}",
                                                 tint = palette.accent,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(26.dp)
                                             )
                                         }
                                     } else {
-                                        Spacer(Modifier.width(36.dp))
+                                        Spacer(Modifier.width(44.dp))
                                     }
 
                                     Checkbox(
@@ -2012,12 +2042,12 @@ private fun AllFoldersFilterDialog(
                                         },
                                         colors = CheckboxDefaults.colors(checkedColor = palette.accent)
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = folder.name,
                                             color = Color.White,
-                                            fontSize = 14.sp,
+                                            fontSize = 16.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -2028,9 +2058,9 @@ private fun AllFoldersFilterDialog(
                                             "Pasta"
                                         }
                                         Text(
-                                            text = if (hasSubfolders) "$countText · com subpastas" else countText,
+                                            text = if (hasSubfolders) "$countText · toque na seta para expandir subpastas" else countText,
                                             color = Color(0xFF94A3B8),
-                                            fontSize = 12.sp
+                                            fontSize = 13.sp
                                         )
                                     }
                                 }
@@ -2038,26 +2068,45 @@ private fun AllFoldersFilterDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val normalized = if (draftSelected == allFolderIds) null else draftSelected
-                    onApply(normalized)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accentDark,
-                    contentColor = Color.White
-                )
-            ) {
-                Text("Aplicar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = Color(0xFFCBD5E1))
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = Color(0x18FFFFFF))
+                Spacer(Modifier.height(12.dp))
+
+                // Rodapé com contagem selecionada + botões amplos Cancelar / Aplicar
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${draftSelected.size} de ${allFolderIds.size} pastas selecionadas",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 14.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Cancelar", color = Color(0xFFCBD5E1), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Button(
+                            onClick = {
+                                val normalized = if (draftSelected == allFolderIds) null else draftSelected
+                                onApply(normalized)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accentDark,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Aplicar", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp))
+                        }
+                    }
+                }
             }
         }
-    )
+    }
 }
