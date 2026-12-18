@@ -134,9 +134,13 @@ private fun SplitScreenContent(
                 .padding(14.dp)
         )
 
-        // Direita: Navegação instantânea por subpastas + Lista com miniaturas sob demanda, busca com Limpar, configurações, refresh e delete
+        // Direita: Navegação instantânea por subpastas + Lista com miniaturas sob demanda, busca com Limpar, configurações, auto-update, refresh e delete
         SplitScreenFileList(
             state = state,
+            updateStatusFlow = viewModel.updateStatus,
+            onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
+            onInstallUpdate = viewModel::downloadAndInstallUpdate,
+            onDismissUpdate = viewModel::dismissUpdateNotice,
             onSelectVideo = viewModel::playVideoFromList,
             onOpenSubfolder = viewModel::openSubfolder,
             onNavigateUp = viewModel::navigateUpFolder,

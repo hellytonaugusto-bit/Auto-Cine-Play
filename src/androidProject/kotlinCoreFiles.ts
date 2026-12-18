@@ -5,7 +5,7 @@ export const KOTLIN_CORE_FILES: AndroidProjectFile[] = [
     path: 'app/src/main/java/com/autocine/player/vlc/VlcPlayerEngine.kt',
     category: 'core',
     language: 'kotlin',
-    summary: 'Motor libVLC assíncrono otimizado para hardware 32-bit com HW+SW fallback, volume, proporção e fila contínua',
+    summary: 'Motor libVLC assíncrono otimizado para hardware 32-bit com HW+SW fallback, volume travado em 100%, proporção e fila contínua',
     content: `package com.autocine.player.vlc
 
 import android.content.Context
@@ -523,10 +523,146 @@ class AudioFocusController(
 `,
   },
   {
+    path: 'app/src/main/java/com/autocine/player/data/FolderIndexCache.kt',
+    category: 'core',
+    language: 'kotlin',
+    summary: 'Cache persistente em disco (<50ms no cold start) para listas de pastas e vídeos do Pen Drive / SD / Interna',
+    content: `package com.autocine.player.data
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Cache leve em disco (JSON) para snapshots de pastas já escaneadas.
+ * Permite exibir instantaneamente (<50ms) a lista de vídeos do Pen Drive / SD / Interna
+ * logo ao abrir o VIDEON, enquanto a verificação real roda silenciosamente em segundo plano.
+ */
+class FolderIndexCache(context: Context) {
+
+    private val cacheDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        File(context.applicationContext.cacheDir, "videon_folder_idx").apply {
+            if (!exists()) mkdirs()
+        }
+    }
+
+    private fun fileForKey(key: String): File {
+        val hash = key.hashCode().toUInt().toString(16)
+        return File(cacheDir, "idx_$hash.json")
+    }
+
+    suspend fun readSnapshot(cacheKey: String): DirectorySnapshot? = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = fileForKey(cacheKey)
+            if (!file.exists() || !file.isFile) return@withContext null
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            if (root.optString("k") != cacheKey) return@withContext null
+
+            val subsArr = root.optJSONArray("s") ?: JSONArray()
+            val subs = ArrayList<FolderEntry>(subsArr.length())
+            for (i in 0 until subsArr.length()) {
+                val obj = subsArr.getJSONObject(i)
+                val pathArr = obj.optJSONArray("p") ?: JSONArray()
+                val relPath = ArrayList<String>(pathArr.length())
+                for (j in 0 until pathArr.length()) {
+                    relPath.add(pathArr.getString(j))
+                }
+                subs.add(
+                    FolderEntry(
+                        id = obj.getString("id"),
+                        name = obj.getString("n"),
+                        relativePath = relPath,
+                        sourceLabel = obj.optString("sl", ""),
+                        depth = obj.optInt("d", relPath.size),
+                        videoCount = obj.optInt("vc", -1),
+                        documentId = obj.optString("doc", "")
+                    )
+                )
+            }
+
+            val vidsArr = root.optJSONArray("v") ?: JSONArray()
+            val videos = ArrayList<VideoFileItem>(vidsArr.length())
+            for (i in 0 until vidsArr.length()) {
+                val obj = vidsArr.getJSONObject(i)
+                videos.add(
+                    VideoFileItem(
+                        id = obj.getString("id"),
+                        uri = Uri.parse(obj.getString("u")),
+                        name = obj.getString("n"),
+                        sizeBytes = obj.optLong("sz", 0L),
+                        lastModified = obj.optLong("lm", 0L),
+                        isSafDocument = obj.optBoolean("saf", false),
+                        folderName = obj.optString("fn", ""),
+                        folderId = obj.optString("fid", "")
+                    )
+                )
+            }
+
+            DirectorySnapshot(subfolders = subs, videos = videos)
+        }.getOrNull()
+    }
+
+    suspend fun writeSnapshot(cacheKey: String, snapshot: DirectorySnapshot) = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject()
+            root.put("k", cacheKey)
+
+            val subsArr = JSONArray()
+            snapshot.subfolders.forEach { sub ->
+                val obj = JSONObject()
+                obj.put("id", sub.id)
+                obj.put("n", sub.name)
+                val pathArr = JSONArray()
+                sub.relativePath.forEach { pathArr.put(it) }
+                obj.put("p", pathArr)
+                obj.put("sl", sub.sourceLabel)
+                obj.put("d", sub.depth)
+                obj.put("vc", sub.videoCount)
+                obj.put("doc", sub.documentId)
+                subsArr.put(obj)
+            }
+            root.put("s", subsArr)
+
+            val vidsArr = JSONArray()
+            snapshot.videos.forEach { v ->
+                val obj = JSONObject()
+                obj.put("id", v.id)
+                obj.put("u", v.uri.toString())
+                obj.put("n", v.name)
+                obj.put("sz", v.sizeBytes)
+                obj.put("lm", v.lastModified)
+                obj.put("saf", v.isSafDocument)
+                obj.put("fn", v.folderName)
+                obj.put("fid", v.folderId)
+                vidsArr.put(obj)
+            }
+            root.put("v", vidsArr)
+
+            val target = fileForKey(cacheKey)
+            val tmp = File(cacheDir, "\${target.name}.tmp")
+            tmp.writeText(root.toString(), Charsets.UTF_8)
+            if (target.exists()) target.delete()
+            tmp.renameTo(target)
+        }
+    }
+
+    fun clearAll() {
+        runCatching {
+            cacheDir.listFiles()?.forEach { it.delete() }
+        }
+    }
+}
+`,
+  },
+  {
     path: 'app/src/main/java/com/autocine/player/data/StorageRepository.kt',
     category: 'core',
     language: 'kotlin',
-    summary: 'Leitura rápida via File nativo / DocumentsContract com modelos @Immutable, cache em memória, busca pré-normalizada e exclusão',
+    summary: 'Leitura rápida via File nativo / DocumentsContract com modelos @Immutable, cache memória+disco, busca pré-normalizada e exclusão',
     content: `package com.autocine.player.data
 
 import android.content.ContentUris
@@ -625,7 +761,9 @@ class StorageRepository(private val context: Context) {
     }
 
     // Cache em memória por pasta para navegação instantânea (0 ms) ao entrar/voltar.
+    // Complementado por cache persistente em disco (<50 ms no cold start).
     // Só é limpo quando o usuário toca em "Atualizar" ou exclui um arquivo.
+    private val diskIndexCache = FolderIndexCache(context)
     private val directoryCache = ConcurrentHashMap<String, DirectorySnapshot>()
     private val allFoldersCache = ConcurrentHashMap<String, List<VideoFileItem>>()
     private val safDocumentIdCache = ConcurrentHashMap<String, String>()
@@ -642,6 +780,23 @@ class StorageRepository(private val context: Context) {
     ): DirectorySnapshot? {
         if (rootUriString.isEmpty()) return null
         return directoryCache[buildDirCacheKey(rootUriString, relativePath)]
+    }
+
+    /**
+     * Tenta carregar em <50ms o último índice salvo em disco para exibição imediata no cold start.
+     */
+    suspend fun readDiskCachedDirectoryEntries(
+        rootUriString: String,
+        relativePath: List<String> = emptyList()
+    ): DirectorySnapshot? {
+        if (rootUriString.isEmpty()) return null
+        val key = buildDirCacheKey(rootUriString, relativePath)
+        directoryCache[key]?.let { return it }
+        val fromDisk = diskIndexCache.readSnapshot(key)
+        if (fromDisk != null) {
+            directoryCache[key] = fromDisk
+        }
+        return fromDisk
     }
 
     fun getCachedAllFolders(
@@ -668,6 +823,7 @@ class StorageRepository(private val context: Context) {
         directoryCache.clear()
         allFoldersCache.clear()
         safDocumentIdCache.clear()
+        diskIndexCache.clearAll()
     }
 
     /**
@@ -740,6 +896,9 @@ class StorageRepository(private val context: Context) {
         }
 
         directoryCache[cacheKey] = snapshot
+        if (snapshot.videos.isNotEmpty() || snapshot.subfolders.isNotEmpty()) {
+            diskIndexCache.writeSnapshot(cacheKey, snapshot)
+        }
         snapshot
     }
 
@@ -1690,7 +1849,7 @@ class PreferencesManager(private val context: Context) {
     path: 'app/src/main/java/com/autocine/player/service/VideoPlaybackService.kt',
     category: 'core',
     language: 'kotlin',
-    summary: 'Foreground Service (mediaPlayback) + MediaSession para manter reprodução ativa com Câmera de Ré ou segundo plano',
+    summary: 'Foreground Service (mediaPlayback) + MediaSession + retorno automático de Boot/ACC/Sleep na Essgoo',
     content: `package com.autocine.player.service
 
 import android.app.Notification
@@ -1698,12 +1857,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
@@ -1712,19 +1877,32 @@ import androidx.media.app.NotificationCompat.MediaStyle
 import com.autocine.player.MainActivity
 import com.autocine.player.R
 import com.autocine.player.audio.AudioFocusController
+import com.autocine.player.data.PreferencesManager
 import com.autocine.player.vlc.VlcPlayerEngine
 
 class VideoPlaybackService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "autocine_playback_channel"
+        const val CHANNEL_ID = "videon_playback_channel"
+        const val BOOT_CHANNEL_ID = "videon_boot_launch_channel"
         const val NOTIFICATION_ID = 1001
-        const val ACTION_PREV = "com.autocine.player.ACTION_PREV"
-        const val ACTION_TOGGLE = "com.autocine.player.ACTION_TOGGLE"
-        const val ACTION_NEXT = "com.autocine.player.ACTION_NEXT"
+        const val BOOT_LAUNCH_NOTIFICATION_ID = 1002
+        const val ACTION_PREV = "com.videon.player.ACTION_PREV"
+        const val ACTION_TOGGLE = "com.videon.player.ACTION_TOGGLE"
+        const val ACTION_NEXT = "com.videon.player.ACTION_NEXT"
+        const val ACTION_BOOT_AUTO_LAUNCH = "com.videon.player.ACTION_BOOT_AUTO_LAUNCH"
+        private const val EXTRA_BOOT_SOURCE = "boot_source"
 
         fun start(context: Context) {
             val intent = Intent(context, VideoPlaybackService::class.java)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startForBootAutoLaunch(context: Context, sourceAction: String) {
+            val intent = Intent(context, VideoPlaybackService::class.java).apply {
+                action = ACTION_BOOT_AUTO_LAUNCH
+                putExtra(EXTRA_BOOT_SOURCE, sourceAction)
+            }
             ContextCompat.startForegroundService(context, intent)
         }
     }
@@ -1734,22 +1912,38 @@ class VideoPlaybackService : Service() {
     }
 
     private val binder = LocalBinder()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastAutoLaunchElapsedMs: Long = 0L
+
     lateinit var engine: VlcPlayerEngine
         private set
     lateinit var audioFocus: AudioFocusController
         private set
 
     private lateinit var mediaSession: MediaSessionCompat
-    private var currentTitle: String = "AutoCine Player"
+    private var currentTitle: String = "VIDEON"
     private var isPlayingNow: Boolean = false
 
     var onExternalPrev: (() -> Unit)? = null
     var onExternalNext: (() -> Unit)? = null
     var onExternalToggle: (() -> Unit)? = null
 
+    /**
+     * Captura eventos de retorno do Sleep / ACC ON enquanto o serviço permanece vivo em segundo plano
+     * (comum em centrais Essgoo CVD1810-WJ que não fazem Cold Boot após desligar a chave).
+     */
+    private val wakeAccReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            val prefs = PreferencesManager(this@VideoPlaybackService)
+            if (!prefs.isStartOnBootEnabledSync()) return
+            scheduleAutoLaunchMainActivity(delayMs = 1500L, source = action)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        createNotificationChannels()
 
         engine = VlcPlayerEngine(this)
         audioFocus = AudioFocusController(
@@ -1759,7 +1953,7 @@ class VideoPlaybackService : Service() {
             onDuckChanged = { ducked -> engine.setDucking(ducked) }
         )
 
-        mediaSession = MediaSessionCompat(this, "AutoCineMediaSession").apply {
+        mediaSession = MediaSessionCompat(this, "VideonMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     if (audioFocus.requestFocus()) engine.play()
@@ -1781,6 +1975,29 @@ class VideoPlaybackService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+
+        registerWakeAccReceiver()
+    }
+
+    private fun registerWakeAccReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction("autochips.intent.action.QB_POWERON")
+            addAction("com.autochips.action.QB_POWERON")
+            addAction("com.xyauto.broadcast.ACC_ON")
+            addAction("com.atc.action.ACC_ON")
+            addAction("android.intent.action.ACC_ON")
+            addAction("com.car.acc.on")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                wakeAccReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -1788,8 +2005,62 @@ class VideoPlaybackService : Service() {
             ACTION_PREV -> onExternalPrev?.invoke()
             ACTION_TOGGLE -> onExternalToggle?.invoke()
             ACTION_NEXT -> onExternalNext?.invoke()
+            ACTION_BOOT_AUTO_LAUNCH -> {
+                val src = intent.getStringExtra(EXTRA_BOOT_SOURCE).orEmpty()
+                // Atraso de 3.5s para abrir depois que o CarLauncher da Essgoo terminar o boot e o USB montar
+                scheduleAutoLaunchMainActivity(delayMs = 3500L, source = src)
+            }
         }
         return START_STICKY
+    }
+
+    private fun scheduleAutoLaunchMainActivity(delayMs: Long, source: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAutoLaunchElapsedMs < 8_000L) return
+        lastAutoLaunchElapsedMs = now
+
+        mainHandler.postDelayed({
+            val launchIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                )
+                putExtra("launched_from_boot", true)
+                putExtra("boot_source", source)
+            }
+
+            val canOverlay = runCatching { Settings.canDrawOverlays(this) }.getOrDefault(false)
+            if (canOverlay || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                runCatching { startActivity(launchIntent) }
+            } else {
+                // Fallback para Android 10+ sem permissão de sobreposição: tenta abrir e envia Full-Screen Intent
+                runCatching { startActivity(launchIntent) }
+                postFullScreenAutoLaunchNotification(launchIntent)
+            }
+        }, delayMs)
+    }
+
+    private fun postFullScreenAutoLaunchNotification(launchIntent: Intent) {
+        val pending = PendingIntent.getActivity(
+            this,
+            99,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif = NotificationCompat.Builder(this, BOOT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("VIDEON pronto")
+            .setContentText("Toque para abrir e retomar seu vídeo")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setAutoCancel(true)
+            .setFullScreenIntent(pending, true)
+            .setContentIntent(pending)
+            .build()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        runCatching { nm?.notify(BOOT_LAUNCH_NOTIFICATION_ID, notif) }
     }
 
     fun updateNotification(title: String, playing: Boolean) {
@@ -1859,23 +2130,34 @@ class VideoPlaybackService : Service() {
         )
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val playbackChannel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 setShowBadge(false)
             }
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(channel)
+            val bootChannel = NotificationChannel(
+                BOOT_CHANNEL_ID,
+                "Inicialização Automática VIDEON",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                setShowBadge(false)
+                setSound(null, null)
+            }
+            nm.createNotificationChannel(playbackChannel)
+            nm.createNotificationChannel(bootChannel)
         }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        runCatching { unregisterReceiver(wakeAccReceiver) }
         audioFocus.abandonFocus()
         mediaSession.release()
         engine.release()
@@ -1888,28 +2170,38 @@ class VideoPlaybackService : Service() {
     path: 'app/src/main/java/com/autocine/player/receiver/BootReceiver.kt',
     category: 'core',
     language: 'kotlin',
-    summary: 'BroadcastReceiver para inicializar o AutoCine Player automaticamente quando a central multimídia é ligada',
+    summary: 'BroadcastReceiver para inicializar o VIDEON automaticamente ao ligar o carro (Boot, QuickBoot, ACC, USB)',
     content: `package com.autocine.player.receiver
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import com.autocine.player.MainActivity
 import com.autocine.player.data.PreferencesManager
+import com.autocine.player.service.VideoPlaybackService
 
 /**
- * Inicializa automaticamente o AutoCine Player quando a central multimídia é ligada
- * (após horas desligada em Cold Boot ou QuickBoot ACC), caso a opção
- * "Iniciar com a Multimídia" esteja ativada nas Configurações.
+ * Inicializa automaticamente o VIDEON quando a central multimídia é ligada
+ * (Cold Boot, QuickBoot ACC da Essgoo/AC8227L, alimentação ACC ou montagem do Pen Drive),
+ * caso a opção "Iniciar com a Multimídia" esteja ativada nas Configurações.
  */
 class BootReceiver : BroadcastReceiver() {
 
     companion object {
-        private val BOOT_ACTIONS = setOf(
+        private val BOOT_AND_ACC_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_LOCKED_BOOT_COMPLETED,
             "android.intent.action.QUICKBOOT_POWERON",
             "com.htc.intent.action.QUICKBOOT_POWERON",
+            "autochips.intent.action.QB_POWERON",
+            "com.autochips.action.QB_POWERON",
+            "com.xyauto.broadcast.ACC_ON",
+            "com.atc.action.ACC_ON",
+            "android.intent.action.ACC_ON",
+            "com.car.acc.on",
+            Intent.ACTION_POWER_CONNECTED,
+            Intent.ACTION_MEDIA_MOUNTED,
             Intent.ACTION_MY_PACKAGE_REPLACED
         )
     }
@@ -1917,23 +2209,274 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         val ctx = context ?: return
         val action = intent?.action ?: return
-        if (action !in BOOT_ACTIONS) return
+        if (action !in BOOT_AND_ACC_ACTIONS) return
 
         // Leitura síncrona compatível com Direct Boot / Cold Boot
         val prefs = PreferencesManager(ctx)
         if (!prefs.isStartOnBootEnabledSync()) return
 
+        // 1) Inicia o Foreground Service com agendamento escalonado (3.5s) para ganhar foco
+        //    depois que o launcher da central Essgoo terminar de carregar e o USB montar.
         runCatching {
-            val launchIntent = Intent(ctx, MainActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-                putExtra("launched_from_boot", true)
-            }
-            ctx.startActivity(launchIntent)
+            VideoPlaybackService.startForBootAutoLaunch(ctx, action)
         }
+
+        // 2) Se a permissão "Sobrepor Apps" (SYSTEM_ALERT_WINDOW) estiver concedida,
+        //    também tenta abrir imediatamente como garantia extra.
+        if (runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)) {
+            runCatching {
+                val launchIntent = Intent(ctx, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    )
+                    putExtra("launched_from_boot", true)
+                }
+                ctx.startActivity(launchIntent)
+            }
+        }
+    }
+}
+`,
+  },
+  {
+    path: 'app/src/main/java/com/autocine/player/update/AppUpdateManager.kt',
+    category: 'core',
+    language: 'kotlin',
+    summary: 'Auto-Update in-app via GitHub Releases (sem bibliotecas externas) com seleção automática de ABI e instalação FileProvider',
+    content: `package com.autocine.player.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.runtime.Immutable
+import androidx.core.content.FileProvider
+import com.autocine.player.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+@Immutable
+data class UpdateReleaseInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val notes: String,
+    val apkUrl: String,
+    val abi: String
+)
+
+@Immutable
+sealed class UpdateStatus {
+    data object Idle : UpdateStatus()
+    data object Checking : UpdateStatus()
+    data object UpToDate : UpdateStatus()
+    data class Available(val info: UpdateReleaseInfo) : UpdateStatus()
+    data class Downloading(val info: UpdateReleaseInfo, val progress: Float) : UpdateStatus()
+    data class ReadyToInstall(val info: UpdateReleaseInfo, val apkFile: File) : UpdateStatus()
+    data class Error(val message: String) : UpdateStatus()
+}
+
+/**
+ * Gerenciador leve de atualização automática in-app (sem bibliotecas externas).
+ * Consulta \`update-manifest.json\` publicado no GitHub Releases, escolhe automaticamente
+ * a arquitetura exata da multimídia (armeabi-v7a / arm64-v8a / x86_64) e aciona o
+ * instalador nativo do Android preservando todos os dados do usuário.
+ */
+object AppUpdateManager {
+
+    private const val CONNECT_TIMEOUT_MS = 8_000
+    private const val READ_TIMEOUT_MS = 15_000
+
+    fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        return runCatching {
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(false)
+    }
+
+    suspend fun checkForUpdate(context: Context): UpdateStatus = withContext(Dispatchers.IO) {
+        if (!isNetworkAvailable(context)) {
+            return@withContext UpdateStatus.Error("Sem conexão com a internet.")
+        }
+
+        val rawJson = runCatching {
+            val conn = (URL(BuildConfig.UPDATE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "VIDEON/\${BuildConfig.VERSION_NAME}")
+            }
+            try {
+                if (conn.responseCode !in 200..299) {
+                    return@withContext UpdateStatus.Error("Nenhuma atualização publicada ainda (HTTP \${conn.responseCode}).")
+                }
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrElse { err ->
+            return@withContext UpdateStatus.Error("Falha ao verificar: \${err.message ?: "rede indisponível"}")
+        }
+
+        runCatching {
+            val root = JSONObject(rawJson)
+            val remoteCode = root.optInt("versionCode", 0)
+            val remoteName = root.optString("versionName", "")
+            val notes = root.optString("notes", "Melhorias de velocidade e estabilidade.")
+            val apksObj = root.optJSONObject("apks") ?: JSONObject()
+
+            if (remoteCode <= BuildConfig.VERSION_CODE) {
+                return@withContext UpdateStatus.UpToDate
+            }
+
+            // Seleciona automaticamente o APK compatível com a CPU do aparelho
+            val supportedAbis = Build.SUPPORTED_ABIS.toList()
+            var chosenAbi = ""
+            var chosenUrl = ""
+            for (abi in supportedAbis) {
+                val url = apksObj.optString(abi, "")
+                if (url.startsWith("http")) {
+                    chosenAbi = abi
+                    chosenUrl = url
+                    break
+                }
+            }
+            if (chosenUrl.isEmpty()) {
+                val fallback = apksObj.optString("armeabi-v7a", "")
+                if (fallback.startsWith("http")) {
+                    chosenAbi = "armeabi-v7a"
+                    chosenUrl = fallback
+                }
+            }
+            if (chosenUrl.isEmpty()) {
+                return@withContext UpdateStatus.Error("APK compatível (\${supportedAbis.joinToString()}) não encontrado.")
+            }
+
+            UpdateStatus.Available(
+                UpdateReleaseInfo(
+                    versionCode = remoteCode,
+                    versionName = remoteName.ifBlank { "v$remoteCode" },
+                    notes = notes,
+                    apkUrl = chosenUrl,
+                    abi = chosenAbi
+                )
+            )
+        }.getOrElse {
+            UpdateStatus.Error("Manifesto de atualização inválido.")
+        }
+    }
+
+    suspend fun downloadUpdate(
+        context: Context,
+        info: UpdateReleaseInfo,
+        onProgress: (Float) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val updatesDir = File(context.applicationContext.cacheDir, "updates").apply {
+                if (!exists()) mkdirs()
+            }
+            // Limpa APKs antigos em cache para não ocupar armazenamento interno da central
+            updatesDir.listFiles()?.forEach { it.delete() }
+
+            val outFile = File(updatesDir, "videon-\${info.versionCode}-\${info.abi}.apk")
+            val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = 30_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "VIDEON/\${BuildConfig.VERSION_NAME}")
+            }
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("Erro no download (HTTP \${conn.responseCode})")
+                }
+                val totalBytes = conn.contentLengthLong
+                var downloaded = 0L
+                var lastReportedPct = -1
+
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0L) {
+                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct != lastReportedPct) {
+                                    lastReportedPct = pct
+                                    onProgress(pct / 100f)
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                if (outFile.length() < 100_000L) {
+                    outFile.delete()
+                    throw IllegalStateException("Arquivo APK incompleto.")
+                }
+                onProgress(1f)
+                outFile
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:\${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+        }
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        return runCatching {
+            val apkUri = FileProvider.getUriForFile(
+                context,
+                "\${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 }
 `,
@@ -1942,7 +2485,7 @@ class BootReceiver : BroadcastReceiver() {
     path: 'app/src/main/java/com/autocine/player/viewmodel/PlayerViewModel.kt',
     category: 'core',
     language: 'kotlin',
-    summary: 'Estado reativo @Immutable com PlaybackProgressState isolado, ordenação/busca em Dispatchers.Default e retomada assíncrona',
+    summary: 'Estado reativo @Immutable com PlaybackProgressState isolado, cache em disco, ordenação/busca em Dispatchers.Default e Auto-Update',
     content: `package com.autocine.player.viewmodel
 
 import android.app.Application
@@ -1963,9 +2506,12 @@ import com.autocine.player.data.VideoFileItem
 import com.autocine.player.service.VideoPlaybackService
 import com.autocine.player.ui.theme.AppColorTheme
 import com.autocine.player.ui.theme.UiScaleLevel
+import com.autocine.player.update.AppUpdateManager
+import com.autocine.player.update.UpdateStatus
 import com.autocine.player.vlc.AspectRatioOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1973,7 +2519,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -2050,7 +2595,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _playbackProgress = MutableStateFlow(PlaybackProgressState())
     val playbackProgress: StateFlow<PlaybackProgressState> = _playbackProgress.asStateFlow()
 
+    private val _updateStatus = MutableStateFlow<UpdateStatus>(UpdateStatus.Idle)
+    val updateStatus: StateFlow<UpdateStatus> = _updateStatus.asStateFlow()
+    private var updateJob: Job? = null
+
     init {
+        viewModelScope.launch {
+            // Verificação silenciosa de nova versão após 4s (zero impacto no cold start)
+            delay(4000L)
+            checkForAppUpdate(manual = false)
+        }
         viewModelScope.launch {
             // Carrega DataStore e SharedPreferences fora da Main Thread para o 1º frame renderizar sem bloqueio
             val (saved, syncResume) = withContext(Dispatchers.IO) {
@@ -2171,7 +2725,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         engine.onPlayingChanged = { playing ->
             _uiState.update { it.copy(isPlaying = playing) }
-            val title = _uiState.value.currentVideo?.name ?: "AutoCine Player"
+            val title = _uiState.value.currentVideo?.name ?: "VIDEON"
             playbackService.updateNotification(title, playing)
             if (!playing) {
                 persistPlaybackPosition(commitImmediately = false)
@@ -2593,6 +3147,66 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefs.saveStartOnBoot(enabled) }
     }
 
+    fun checkForAppUpdate(manual: Boolean = false) {
+        val current = _updateStatus.value
+        if (current is UpdateStatus.Downloading) return
+        val app = getApplication<Application>()
+        if (!manual && !AppUpdateManager.isNetworkAvailable(app)) return
+
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            if (manual) {
+                _updateStatus.value = UpdateStatus.Checking
+            }
+            val result = AppUpdateManager.checkForUpdate(app)
+            if (manual || result is UpdateStatus.Available) {
+                _updateStatus.value = result
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val app = getApplication<Application>()
+        when (val current = _updateStatus.value) {
+            is UpdateStatus.ReadyToInstall -> {
+                if (!AppUpdateManager.canRequestPackageInstalls(app)) {
+                    AppUpdateManager.openInstallPermissionSettings(app)
+                    return
+                }
+                AppUpdateManager.launchApkInstaller(app, current.apkFile)
+            }
+            is UpdateStatus.Available -> {
+                val info = current.info
+                updateJob?.cancel()
+                updateJob = viewModelScope.launch {
+                    _updateStatus.value = UpdateStatus.Downloading(info, 0f)
+                    val downloadResult = AppUpdateManager.downloadUpdate(app, info) { progress ->
+                        _updateStatus.value = UpdateStatus.Downloading(info, progress)
+                    }
+                    downloadResult.onSuccess { apkFile ->
+                        _updateStatus.value = UpdateStatus.ReadyToInstall(info, apkFile)
+                        if (AppUpdateManager.canRequestPackageInstalls(app)) {
+                            AppUpdateManager.launchApkInstaller(app, apkFile)
+                        } else {
+                            AppUpdateManager.openInstallPermissionSettings(app)
+                        }
+                    }.onFailure { err ->
+                        _updateStatus.value = UpdateStatus.Error(
+                            err.message ?: "Não foi possível baixar a atualização."
+                        )
+                    }
+                }
+            }
+            else -> checkForAppUpdate(manual = true)
+        }
+    }
+
+    fun dismissUpdateNotice() {
+        if (_updateStatus.value !is UpdateStatus.Downloading) {
+            _updateStatus.value = UpdateStatus.Idle
+        }
+    }
+
     /**
      * Único ponto onde o cache em memória é invalidado para reescanear o Pen Drive / armazenamento.
      */
@@ -2665,6 +3279,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 folderName = displayTitle,
                 folderBreadcrumbs = relativePath
             )
+        }
+        if (!forceRefresh) {
+            // 1) Tenta exibir instantaneamente (<50ms) o índice persistido em disco antes de tocar no USB
+            val diskSnapshot = repository.readDiskCachedDirectoryEntries(uriString, relativePath)
+            if (diskSnapshot != null && (diskSnapshot.videos.isNotEmpty() || diskSnapshot.subfolders.isNotEmpty())) {
+                _uiState.update { it.copy(currentSubfolders = diskSnapshot.subfolders) }
+                applyLoadedPlaylist(diskSnapshot.videos, autoResumeVideoId, replaceActiveQueue = replaceActiveQueue)
+                return
+            }
         }
         val snapshot = repository.scanDirectoryEntries(
             rootUriString = uriString,

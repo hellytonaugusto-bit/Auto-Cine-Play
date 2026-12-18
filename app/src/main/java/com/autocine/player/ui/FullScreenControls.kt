@@ -18,17 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -134,7 +123,7 @@ fun FullScreenControls(
                         modifier = Modifier.padding(horizontal = 18.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PictureInPictureAlt,
+                            imageVector = VideonIcons.PictureInPictureAlt,
                             contentDescription = "Picture-in-Picture",
                             tint = palette.accent,
                             modifier = Modifier.size(26.dp)
@@ -159,7 +148,7 @@ fun FullScreenControls(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.SkipPrevious,
+                            VideonIcons.SkipPrevious,
                             contentDescription = "Anterior",
                             tint = Color.White,
                             modifier = Modifier.size(48.dp)
@@ -175,7 +164,7 @@ fun FullScreenControls(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (state.isPlaying) VideonIcons.Pause else VideonIcons.PlayArrow,
                             contentDescription = if (state.isPlaying) "Pausar" else "Reproduzir",
                             tint = palette.onAccent,
                             modifier = Modifier.size(58.dp)
@@ -191,7 +180,7 @@ fun FullScreenControls(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.SkipNext,
+                            VideonIcons.SkipNext,
                             contentDescription = "Próximo",
                             tint = Color.White,
                             modifier = Modifier.size(48.dp)
@@ -235,9 +224,9 @@ fun FullScreenControls(
                                 modifier = Modifier.padding(horizontal = 18.dp)
                             ) {
                                 val icon = when (state.playbackMode) {
-                                    PlaybackMode.SEQUENTIAL -> Icons.Rounded.Repeat
-                                    PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle
-                                    PlaybackMode.REPEAT_ONE -> Icons.Rounded.RepeatOne
+                                    PlaybackMode.SEQUENTIAL -> VideonIcons.Repeat
+                                    PlaybackMode.SHUFFLE -> VideonIcons.Shuffle
+                                    PlaybackMode.REPEAT_ONE -> VideonIcons.RepeatOne
                                 }
                                 Icon(icon, contentDescription = "Modo", tint = palette.accent, modifier = Modifier.size(26.dp))
                                 Spacer(Modifier.width(10.dp))
@@ -255,7 +244,7 @@ fun FullScreenControls(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 18.dp)
                             ) {
-                                Icon(Icons.Rounded.AspectRatio, contentDescription = "Proporção", tint = palette.accent, modifier = Modifier.size(26.dp))
+                                Icon(VideonIcons.AspectRatio, contentDescription = "Proporção", tint = palette.accent, modifier = Modifier.size(26.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text(state.aspectRatio.label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                             }
@@ -265,18 +254,18 @@ fun FullScreenControls(
                     // Centro: Retroceder, Play/Pause, Próximo (64dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onPrev, modifier = Modifier.size(64.dp)) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Anterior", tint = Color.White, modifier = Modifier.size(36.dp))
+                            Icon(VideonIcons.SkipPrevious, contentDescription = "Anterior", tint = Color.White, modifier = Modifier.size(36.dp))
                         }
                         IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(68.dp)) {
                             Icon(
-                                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (state.isPlaying) VideonIcons.Pause else VideonIcons.PlayArrow,
                                 contentDescription = "Play/Pause",
                                 tint = Color.White,
                                 modifier = Modifier.size(40.dp)
                             )
                         }
                         IconButton(onClick = onNext, modifier = Modifier.size(64.dp)) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Próximo", tint = Color.White, modifier = Modifier.size(36.dp))
+                            Icon(VideonIcons.SkipNext, contentDescription = "Próximo", tint = Color.White, modifier = Modifier.size(36.dp))
                         }
                     }
 
@@ -291,7 +280,7 @@ fun FullScreenControls(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 22.dp)
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = "Pastas", tint = palette.accent, modifier = Modifier.size(28.dp))
+                            Icon(VideonIcons.FolderOpen, contentDescription = "Pastas", tint = palette.accent, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(10.dp))
                             Text("Pastas / Lista", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }

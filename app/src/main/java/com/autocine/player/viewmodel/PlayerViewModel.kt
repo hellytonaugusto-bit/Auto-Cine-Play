@@ -18,9 +18,12 @@ import com.autocine.player.data.VideoFileItem
 import com.autocine.player.service.VideoPlaybackService
 import com.autocine.player.ui.theme.AppColorTheme
 import com.autocine.player.ui.theme.UiScaleLevel
+import com.autocine.player.update.AppUpdateManager
+import com.autocine.player.update.UpdateStatus
 import com.autocine.player.vlc.AspectRatioOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +31,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -105,7 +107,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _playbackProgress = MutableStateFlow(PlaybackProgressState())
     val playbackProgress: StateFlow<PlaybackProgressState> = _playbackProgress.asStateFlow()
 
+    private val _updateStatus = MutableStateFlow<UpdateStatus>(UpdateStatus.Idle)
+    val updateStatus: StateFlow<UpdateStatus> = _updateStatus.asStateFlow()
+    private var updateJob: Job? = null
+
     init {
+        viewModelScope.launch {
+            // Verificação silenciosa de nova versão após 4s (zero impacto no cold start)
+            delay(4000L)
+            checkForAppUpdate(manual = false)
+        }
         viewModelScope.launch {
             // Carrega DataStore e SharedPreferences fora da Main Thread para o 1º frame renderizar sem bloqueio
             val (saved, syncResume) = withContext(Dispatchers.IO) {
@@ -226,7 +237,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         engine.onPlayingChanged = { playing ->
             _uiState.update { it.copy(isPlaying = playing) }
-            val title = _uiState.value.currentVideo?.name ?: "AutoCine Player"
+            val title = _uiState.value.currentVideo?.name ?: "VIDEON"
             playbackService.updateNotification(title, playing)
             if (!playing) {
                 persistPlaybackPosition(commitImmediately = false)
@@ -648,6 +659,66 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefs.saveStartOnBoot(enabled) }
     }
 
+    fun checkForAppUpdate(manual: Boolean = false) {
+        val current = _updateStatus.value
+        if (current is UpdateStatus.Downloading) return
+        val app = getApplication<Application>()
+        if (!manual && !AppUpdateManager.isNetworkAvailable(app)) return
+
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            if (manual) {
+                _updateStatus.value = UpdateStatus.Checking
+            }
+            val result = AppUpdateManager.checkForUpdate(app)
+            if (manual || result is UpdateStatus.Available) {
+                _updateStatus.value = result
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val app = getApplication<Application>()
+        when (val current = _updateStatus.value) {
+            is UpdateStatus.ReadyToInstall -> {
+                if (!AppUpdateManager.canRequestPackageInstalls(app)) {
+                    AppUpdateManager.openInstallPermissionSettings(app)
+                    return
+                }
+                AppUpdateManager.launchApkInstaller(app, current.apkFile)
+            }
+            is UpdateStatus.Available -> {
+                val info = current.info
+                updateJob?.cancel()
+                updateJob = viewModelScope.launch {
+                    _updateStatus.value = UpdateStatus.Downloading(info, 0f)
+                    val downloadResult = AppUpdateManager.downloadUpdate(app, info) { progress ->
+                        _updateStatus.value = UpdateStatus.Downloading(info, progress)
+                    }
+                    downloadResult.onSuccess { apkFile ->
+                        _updateStatus.value = UpdateStatus.ReadyToInstall(info, apkFile)
+                        if (AppUpdateManager.canRequestPackageInstalls(app)) {
+                            AppUpdateManager.launchApkInstaller(app, apkFile)
+                        } else {
+                            AppUpdateManager.openInstallPermissionSettings(app)
+                        }
+                    }.onFailure { err ->
+                        _updateStatus.value = UpdateStatus.Error(
+                            err.message ?: "Não foi possível baixar a atualização."
+                        )
+                    }
+                }
+            }
+            else -> checkForAppUpdate(manual = true)
+        }
+    }
+
+    fun dismissUpdateNotice() {
+        if (_updateStatus.value !is UpdateStatus.Downloading) {
+            _updateStatus.value = UpdateStatus.Idle
+        }
+    }
+
     /**
      * Único ponto onde o cache em memória é invalidado para reescanear o Pen Drive / armazenamento.
      */
@@ -720,6 +791,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 folderName = displayTitle,
                 folderBreadcrumbs = relativePath
             )
+        }
+        if (!forceRefresh) {
+            // 1) Tenta exibir instantaneamente (<50ms) o índice persistido em disco antes de tocar no USB
+            val diskSnapshot = repository.readDiskCachedDirectoryEntries(uriString, relativePath)
+            if (diskSnapshot != null && (diskSnapshot.videos.isNotEmpty() || diskSnapshot.subfolders.isNotEmpty())) {
+                _uiState.update { it.copy(currentSubfolders = diskSnapshot.subfolders) }
+                applyLoadedPlaylist(diskSnapshot.videos, autoResumeVideoId, replaceActiveQueue = replaceActiveQueue)
+                return
+            }
         }
         val snapshot = repository.scanDirectoryEntries(
             rootUriString = uriString,

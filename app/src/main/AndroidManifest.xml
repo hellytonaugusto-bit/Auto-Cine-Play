@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Rede e atualização automática in-app (GitHub Releases) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Acesso a vídeos e armazenamento externo no Android 7 ao 12 (API 24-32) -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
@@ -22,8 +27,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Inicialização automática opcional quando a central multimídia for ligada (Boot / ACC) -->
+    <!-- Inicialização automática confiável ao ligar o veículo (Boot / ACC / Sobrepor Apps Android 10+) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Ajuste direto do brilho real do sistema (backlight da multimídia) quando autorizado -->
     <uses-permission
@@ -54,14 +61,25 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground Service dedicado à reprodução contínua em segundo plano -->
+        <!-- Foreground Service dedicado à reprodução contínua em segundo plano e retorno do ACC/Sleep -->
         <service
             android:name=".service.VideoPlaybackService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Receiver para iniciar automaticamente o player quando a multimídia ligar (Cold Boot / QuickBoot) -->
+        <!-- FileProvider para instalação segura de atualizações in-app -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Receiver para iniciar automaticamente o VIDEON ao ligar a central (Cold Boot / QuickBoot / ACC Essgoo) -->
         <receiver
             android:name=".receiver.BootReceiver"
             android:enabled="true"
@@ -72,8 +90,19 @@
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="autochips.intent.action.QB_POWERON" />
+                <action android:name="com.autochips.action.QB_POWERON" />
+                <action android:name="com.xyauto.broadcast.ACC_ON" />
+                <action android:name="com.atc.action.ACC_ON" />
+                <action android:name="android.intent.action.ACC_ON" />
+                <action android:name="com.car.acc.on" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_MOUNTED" />
+                <data android:scheme="file" />
             </intent-filter>
         </receiver>
     </application>

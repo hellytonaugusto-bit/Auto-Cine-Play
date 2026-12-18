@@ -4,19 +4,44 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val appVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+    ?: System.getenv("VIDEON_VERSION_CODE")?.toIntOrNull()
+    ?: 200
+val appVersionName = (project.findProperty("versionName") as String?)
+    ?: System.getenv("VIDEON_VERSION_NAME")
+    ?: "2.0.0"
+
 android {
     namespace = "com.autocine.player"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.autocine.player"
+        applicationId = "com.videon.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"https://github.com/hellytonaugusto-bit/Auto-Cine-Play/releases/latest/download/update-manifest.json\""
+        )
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("VIDEON_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("VIDEON_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("VIDEON_KEY_ALIAS") ?: "videon"
+                keyPassword = System.getenv("VIDEON_KEY_PASSWORD") ?: ""
+            }
         }
     }
 
@@ -24,7 +49,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a")
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
             isUniversalApk = false
         }
     }
@@ -33,6 +58,13 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            isDebuggable = false
+            val releaseConfig = signingConfigs.getByName("release")
+            signingConfig = if (releaseConfig.storeFile != null) {
+                releaseConfig
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -75,11 +107,13 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.activity:activity-compose:1.9.3")
 
-    // Jetpack Compose UI leve e responsiva
+    // Jetpack Compose UI ultraleve (sem material-icons-extended para economizar ~25 MB de DEX/RAM)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+
+    // ProfileInstaller para acelerar compilação AOT do Compose no dispositivo
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // libVLC completa (H.264, H.265/HEVC, VP9, MPEG-4, AC3, DTS, AAC, MP3, MKV, AVI, MOV, WMV, FLV, TS, 3GP)
     implementation("org.videolan.android:libvlc-all:3.6.0")

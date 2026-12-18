@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AutoCinePlayer"
+rootProject.name = "VIDEON"
 include(":app")

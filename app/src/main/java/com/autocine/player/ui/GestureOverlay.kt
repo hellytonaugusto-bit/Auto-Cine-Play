@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -240,7 +235,7 @@ fun GestureOverlay(
                     GestureAxis.SEEK -> {
                         val forward = hudSeekDeltaSec >= 0
                         Icon(
-                            imageVector = if (forward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
+                            imageVector = if (forward) VideonIcons.FastForward else VideonIcons.FastRewind,
                             contentDescription = "Avanço por gesto",
                             tint = palette.accent,
                             modifier = Modifier.size(36.dp)
@@ -261,7 +256,7 @@ fun GestureOverlay(
                     }
                     GestureAxis.BRIGHTNESS -> {
                         Icon(
-                            imageVector = Icons.Rounded.Brightness6,
+                            imageVector = VideonIcons.Brightness6,
                             contentDescription = "Brilho",
                             tint = Color(0xFFFBBF24),
                             modifier = Modifier.size(34.dp)
@@ -286,7 +281,7 @@ fun GestureOverlay(
                     }
                     GestureAxis.VOLUME -> {
                         Icon(
-                            imageVector = Icons.Rounded.VolumeUp,
+                            imageVector = VideonIcons.VolumeUp,
                             contentDescription = "Volume",
                             tint = palette.accent,
                             modifier = Modifier.size(34.dp)

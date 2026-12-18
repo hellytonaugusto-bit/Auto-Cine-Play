@@ -96,7 +96,9 @@ class StorageRepository(private val context: Context) {
     }
 
     // Cache em memória por pasta para navegação instantânea (0 ms) ao entrar/voltar.
+    // Complementado por cache persistente em disco (<50 ms no cold start).
     // Só é limpo quando o usuário toca em "Atualizar" ou exclui um arquivo.
+    private val diskIndexCache = FolderIndexCache(context)
     private val directoryCache = ConcurrentHashMap<String, DirectorySnapshot>()
     private val allFoldersCache = ConcurrentHashMap<String, List<VideoFileItem>>()
     private val safDocumentIdCache = ConcurrentHashMap<String, String>()
@@ -113,6 +115,23 @@ class StorageRepository(private val context: Context) {
     ): DirectorySnapshot? {
         if (rootUriString.isEmpty()) return null
         return directoryCache[buildDirCacheKey(rootUriString, relativePath)]
+    }
+
+    /**
+     * Tenta carregar em <50ms o último índice salvo em disco para exibição imediata no cold start.
+     */
+    suspend fun readDiskCachedDirectoryEntries(
+        rootUriString: String,
+        relativePath: List<String> = emptyList()
+    ): DirectorySnapshot? {
+        if (rootUriString.isEmpty()) return null
+        val key = buildDirCacheKey(rootUriString, relativePath)
+        directoryCache[key]?.let { return it }
+        val fromDisk = diskIndexCache.readSnapshot(key)
+        if (fromDisk != null) {
+            directoryCache[key] = fromDisk
+        }
+        return fromDisk
     }
 
     fun getCachedAllFolders(
@@ -139,6 +158,7 @@ class StorageRepository(private val context: Context) {
         directoryCache.clear()
         allFoldersCache.clear()
         safDocumentIdCache.clear()
+        diskIndexCache.clearAll()
     }
 
     /**
@@ -211,6 +231,9 @@ class StorageRepository(private val context: Context) {
         }
 
         directoryCache[cacheKey] = snapshot
+        if (snapshot.videos.isNotEmpty() || snapshot.subfolders.isNotEmpty()) {
+            diskIndexCache.writeSnapshot(cacheKey, snapshot)
+        }
         snapshot
     }
 

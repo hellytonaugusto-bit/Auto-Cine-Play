@@ -2,6 +2,170 @@ import { AndroidProjectFile } from './buildAndManifestFiles';
 
 export const KOTLIN_UI_FILES: AndroidProjectFile[] = [
   {
+    path: 'app/src/main/java/com/autocine/player/ui/VideonIcons.kt',
+    category: 'ui',
+    language: 'kotlin',
+    summary: 'Ícones vetoriais enxutos em Compose (substitui material-icons-extended economizando ~25 MB de DEX/RAM)',
+    content: `package com.autocine.player.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+/**
+ * Conjunto enxuto dos ícones vetoriais realmente usados no VIDEON.
+ * Substitui \`material-icons-extended\` (~25 MB de classes DEX) por ~5 KB em memória,
+ * reduzindo drasticamente o tempo de abertura e o uso de RAM em centrais 32-bit.
+ */
+object VideonIcons {
+
+    private fun buildIcon(name: String, pathData: String): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            addPath(
+                pathData = PathParser().parsePathString(pathData).toNodes(),
+                fill = SolidColor(Color.Black)
+            )
+        }.build()
+
+    val ArrowBack: ImageVector by lazy {
+        buildIcon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z")
+    }
+
+    val AspectRatio: ImageVector by lazy {
+        buildIcon("AspectRatio", "M19,12h-2v3h-3v2h5v-5zM7,9h3V7H5v5h2V9zM21,3H3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM21,19.01H3V4.99h18v14.02z")
+    }
+
+    val Brightness6: ImageVector by lazy {
+        buildIcon("Brightness6", "M20,15.31L23.31,12 20,8.69V4h-4.69L12,0.69 8.69,4H4v4.69L0.69,12 4,15.31V20h4.69L12,23.31 15.31,20H20v-4.69zM12,18V6c3.31,0 6,2.69 6,6s-2.69,6 -6,6z")
+    }
+
+    val Check: ImageVector by lazy {
+        buildIcon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z")
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        buildIcon("ChevronRight", "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z")
+    }
+
+    val Delete: ImageVector by lazy {
+        buildIcon("Delete", "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z")
+    }
+
+    val Download: ImageVector by lazy {
+        buildIcon("Download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
+    }
+
+    val FastForward: ImageVector by lazy {
+        buildIcon("FastForward", "M4,18l8.5,-6L4,6v12zM13,6v12l8.5,-6L13,6z")
+    }
+
+    val FastRewind: ImageVector by lazy {
+        buildIcon("FastRewind", "M11,18V6l-8.5,6 8.5,6zM11.5,12l8.5,6V6l-8.5,6z")
+    }
+
+    val Folder: ImageVector by lazy {
+        buildIcon("Folder", "M10,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z")
+    }
+
+    val FolderOpen: ImageVector by lazy {
+        buildIcon("FolderOpen", "M20,6h-8l-2,-2H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zM20,18H4V8h16v10z")
+    }
+
+    val KeyboardArrowDown: ImageVector by lazy {
+        buildIcon("KeyboardArrowDown", "M7.41,8.59L12,13.17l4.59,-4.58L18,10l-6,6 -6,-6 1.41,-1.41z")
+    }
+
+    val Layers: ImageVector by lazy {
+        buildIcon("Layers", "M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27 -7.38,5.74zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16z")
+    }
+
+    val Movie: ImageVector by lazy {
+        buildIcon("Movie", "M18,4l2,4h-3l-2,-4h-2l2,4h-3l-2,-4H8l2,4H7L5,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V4h-4z")
+    }
+
+    val Pause: ImageVector by lazy {
+        buildIcon("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z")
+    }
+
+    val PictureInPictureAlt: ImageVector by lazy {
+        buildIcon("PictureInPictureAlt", "M19,11h-8v6h8v-6zM23,19V4.98C23,3.88 22.1,3 21,3H3c-1.1,0 -2,0.88 -2,1.98V19c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2zM21,19.02H3V4.97h18v14.05z")
+    }
+
+    val PlayArrow: ImageVector by lazy {
+        buildIcon("PlayArrow", "M8,5v14l11,-7z")
+    }
+
+    val PowerSettingsNew: ImageVector by lazy {
+        buildIcon("PowerSettingsNew", "M13,3h-2v10h2V3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z")
+    }
+
+    val Refresh: ImageVector by lazy {
+        buildIcon("Refresh", "M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z")
+    }
+
+    val Repeat: ImageVector by lazy {
+        buildIcon("Repeat", "M7,7h10v3l4,-4 -4,-4v3H5v6h2V7zM17,17H7v-3l-4,4 4,4v-3h12v-6h-2v4z")
+    }
+
+    val RepeatOne: ImageVector by lazy {
+        buildIcon("RepeatOne", "M7,7h10v3l4,-4 -4,-4v3H5v6h2V7zM17,17H7v-3l-4,4 4,4v-3h12v-6h-2v4zM13,15V9h-1l-2,1v1h1.5v4H13z")
+    }
+
+    val SdCard: ImageVector by lazy {
+        buildIcon("SdCard", "M18,2h-8L4.02,8 4,20c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM12,8h-2V4h2v4zM15,8h-2V4h2v4zM18,8h-2V4h2v4z")
+    }
+
+    val Search: ImageVector by lazy {
+        buildIcon("Search", "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z")
+    }
+
+    val Settings: ImageVector by lazy {
+        buildIcon("Settings", "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94 0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61l-2.01,-1.58zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6 3.6,1.62 3.6,3.6 -1.62,3.6 -3.6,3.6z")
+    }
+
+    val Shuffle: ImageVector by lazy {
+        buildIcon("Shuffle", "M10.59,9.17L5.41,4 4,5.41l5.17,5.17 1.42,-1.41zM14.5,4l2.04,2.04L4,18.59 5.41,20 17.96,7.46 20,9.5V4h-5.5zM14.83,13.41l-1.41,1.41 3.13,3.13L14.5,20H20v-5.5l-2.04,2.04 -3.13,-3.13z")
+    }
+
+    val SkipNext: ImageVector by lazy {
+        buildIcon("SkipNext", "M6,18l8.5,-6L6,6v12zM16,6v12h2V6h-2z")
+    }
+
+    val SkipPrevious: ImageVector by lazy {
+        buildIcon("SkipPrevious", "M6,6h2v12H6zM9.5,12l8.5,6V6z")
+    }
+
+    val SortByAlpha: ImageVector by lazy {
+        buildIcon("SortByAlpha", "M14.94,4.66h-4.72l2.36,-2.36zM10.25,19.37h4.66l-2.33,2.33zM6.1,6.27L1.6,17.73h1.84l0.92,-2.45h5.11l0.92,2.45h1.84L7.74,6.27H6.1zM4.97,13.64l1.94,-5.18 1.94,5.18H4.97zM15.73,16.14h6.12v1.59h-8.53v-1.29l5.92,-8.56h-5.88v-1.6h8.3v1.26l-5.93,8.6z")
+    }
+
+    val Storage: ImageVector by lazy {
+        buildIcon("Storage", "M2,20h20v-4H2v4zM4,17h2v2H4v-2zM2,4v4h20V4H2zM6,7H4V5h2v2zM2,14h20v-4H2v4zM4,11h2v2H4v-2z")
+    }
+
+    val Tune: ImageVector by lazy {
+        buildIcon("Tune", "M3,17v2h6v-2H3zM3,5v2h10V5H3zM13,21v-2h8v-2h-8v-2h-2v6h2zM7,9v2H3v2h4v2h2V9H7zM21,13v-2H11v2h10zM15,9h2V7h4V5h-4V3h-2v6z")
+    }
+
+    val Usb: ImageVector by lazy {
+        buildIcon("Usb", "M15,7v4h1v2h-3V5h2l-3,-4 -3,4h2v8H8v-2.07c0.7,-0.37 1.2,-1.08 1.2,-1.93 0,-1.21 -0.99,-2.2 -2.2,-2.2 -1.21,0 -2.2,0.99 -2.2,2.2 0,0.85 0.5,1.56 1.2,1.93V13c0,1.11 0.89,2 2,2h3v3.05c-0.71,0.37 -1.2,1.1 -1.2,1.95 0,1.22 0.99,2.2 2.2,2.2 1.21,0 2.2,-0.98 2.2,-2.2 0,-0.85 -0.49,-1.58 -1.2,-1.95V15h3c1.11,0 2,-0.89 2,-2v-2h1V7h-4z")
+    }
+
+    val VolumeUp: ImageVector by lazy {
+        buildIcon("VolumeUp", "M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z")
+    }
+}
+`,
+  },
+  {
     path: 'app/src/main/java/com/autocine/player/ui/theme/Theme.kt',
     category: 'ui',
     language: 'kotlin',
@@ -159,7 +323,7 @@ fun AutoCineTheme(
     path: 'app/src/main/java/com/autocine/player/ui/GestureOverlay.kt',
     category: 'ui',
     language: 'kotlin',
-    summary: 'Detector unificado de gestos (awaitEachGesture) desacoplado de ticks de tempo e formatMs sem alocação de Formatter',
+    summary: 'Detector unificado de gestos (awaitEachGesture): brilho à esquerda, volume por degraus rápidos à direita e seek horizontal',
     content: `package com.autocine.player.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -179,11 +343,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -402,7 +561,7 @@ fun GestureOverlay(
                     GestureAxis.SEEK -> {
                         val forward = hudSeekDeltaSec >= 0
                         Icon(
-                            imageVector = if (forward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
+                            imageVector = if (forward) VideonIcons.FastForward else VideonIcons.FastRewind,
                             contentDescription = "Avanço por gesto",
                             tint = palette.accent,
                             modifier = Modifier.size(36.dp)
@@ -423,7 +582,7 @@ fun GestureOverlay(
                     }
                     GestureAxis.BRIGHTNESS -> {
                         Icon(
-                            imageVector = Icons.Rounded.Brightness6,
+                            imageVector = VideonIcons.Brightness6,
                             contentDescription = "Brilho",
                             tint = Color(0xFFFBBF24),
                             modifier = Modifier.size(34.dp)
@@ -448,7 +607,7 @@ fun GestureOverlay(
                     }
                     GestureAxis.VOLUME -> {
                         Icon(
-                            imageVector = Icons.Rounded.VolumeUp,
+                            imageVector = VideonIcons.VolumeUp,
                             contentDescription = "Volume",
                             tint = palette.accent,
                             modifier = Modifier.size(34.dp)
@@ -521,17 +680,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -637,7 +785,7 @@ fun FullScreenControls(
                         modifier = Modifier.padding(horizontal = 18.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PictureInPictureAlt,
+                            imageVector = VideonIcons.PictureInPictureAlt,
                             contentDescription = "Picture-in-Picture",
                             tint = palette.accent,
                             modifier = Modifier.size(26.dp)
@@ -662,7 +810,7 @@ fun FullScreenControls(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.SkipPrevious,
+                            VideonIcons.SkipPrevious,
                             contentDescription = "Anterior",
                             tint = Color.White,
                             modifier = Modifier.size(48.dp)
@@ -678,7 +826,7 @@ fun FullScreenControls(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (state.isPlaying) VideonIcons.Pause else VideonIcons.PlayArrow,
                             contentDescription = if (state.isPlaying) "Pausar" else "Reproduzir",
                             tint = palette.onAccent,
                             modifier = Modifier.size(58.dp)
@@ -694,7 +842,7 @@ fun FullScreenControls(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.SkipNext,
+                            VideonIcons.SkipNext,
                             contentDescription = "Próximo",
                             tint = Color.White,
                             modifier = Modifier.size(48.dp)
@@ -738,9 +886,9 @@ fun FullScreenControls(
                                 modifier = Modifier.padding(horizontal = 18.dp)
                             ) {
                                 val icon = when (state.playbackMode) {
-                                    PlaybackMode.SEQUENTIAL -> Icons.Rounded.Repeat
-                                    PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle
-                                    PlaybackMode.REPEAT_ONE -> Icons.Rounded.RepeatOne
+                                    PlaybackMode.SEQUENTIAL -> VideonIcons.Repeat
+                                    PlaybackMode.SHUFFLE -> VideonIcons.Shuffle
+                                    PlaybackMode.REPEAT_ONE -> VideonIcons.RepeatOne
                                 }
                                 Icon(icon, contentDescription = "Modo", tint = palette.accent, modifier = Modifier.size(26.dp))
                                 Spacer(Modifier.width(10.dp))
@@ -758,7 +906,7 @@ fun FullScreenControls(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 18.dp)
                             ) {
-                                Icon(Icons.Rounded.AspectRatio, contentDescription = "Proporção", tint = palette.accent, modifier = Modifier.size(26.dp))
+                                Icon(VideonIcons.AspectRatio, contentDescription = "Proporção", tint = palette.accent, modifier = Modifier.size(26.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text(state.aspectRatio.label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                             }
@@ -768,18 +916,18 @@ fun FullScreenControls(
                     // Centro: Retroceder, Play/Pause, Próximo (64dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onPrev, modifier = Modifier.size(64.dp)) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Anterior", tint = Color.White, modifier = Modifier.size(36.dp))
+                            Icon(VideonIcons.SkipPrevious, contentDescription = "Anterior", tint = Color.White, modifier = Modifier.size(36.dp))
                         }
                         IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(68.dp)) {
                             Icon(
-                                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (state.isPlaying) VideonIcons.Pause else VideonIcons.PlayArrow,
                                 contentDescription = "Play/Pause",
                                 tint = Color.White,
                                 modifier = Modifier.size(40.dp)
                             )
                         }
                         IconButton(onClick = onNext, modifier = Modifier.size(64.dp)) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Próximo", tint = Color.White, modifier = Modifier.size(36.dp))
+                            Icon(VideonIcons.SkipNext, contentDescription = "Próximo", tint = Color.White, modifier = Modifier.size(36.dp))
                         }
                     }
 
@@ -794,7 +942,7 @@ fun FullScreenControls(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 22.dp)
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = "Pastas", tint = palette.accent, modifier = Modifier.size(28.dp))
+                            Icon(VideonIcons.FolderOpen, contentDescription = "Pastas", tint = palette.accent, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(10.dp))
                             Text("Pastas / Lista", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -868,7 +1016,7 @@ private fun FullScreenProgressBar(
     path: 'app/src/main/java/com/autocine/player/ui/SplitScreenBrowser.kt',
     category: 'ui',
     language: 'kotlin',
-    summary: 'Tela dividida otimizada com LruCache em KB (10% RAM, RGB_565), derivedStateOf e LazyColumn com rows estáveis',
+    summary: 'Tela dividida ultraleve com pausa de miniaturas durante rolagem, LruCache RGB_565, Auto-Update e permissões de Boot/Brilho',
     content: `package com.autocine.player.ui
 
 import android.content.Context
@@ -907,29 +1055,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SdCard
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.SortByAlpha
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -938,6 +1063,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -946,6 +1072,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -965,6 +1092,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autocine.player.BuildConfig
 import com.autocine.player.data.FolderEntry
 import com.autocine.player.data.StorageRepository
 import com.autocine.player.data.StorageSlot
@@ -972,11 +1100,13 @@ import com.autocine.player.data.VideoFileItem
 import com.autocine.player.ui.theme.AppColorTheme
 import com.autocine.player.ui.theme.LocalAutoCinePalette
 import com.autocine.player.ui.theme.UiScaleLevel
+import com.autocine.player.update.UpdateStatus
 import com.autocine.player.viewmodel.PlayerUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -1040,7 +1170,8 @@ fun clearVideoThumbnailCache() {
 private fun VideoListThumbnail(
     item: VideoFileItem,
     isCurrent: Boolean,
-    isPlaying: Boolean
+    isPlaying: Boolean,
+    isListScrolling: Boolean
 ) {
     val palette = LocalAutoCinePalette.current
     val context = LocalContext.current
@@ -1054,11 +1185,11 @@ private fun VideoListThumbnail(
     }
     var bitmap by remember(item.id) { mutableStateOf(VideoThumbnailMemoryCache.get(item.id)) }
 
-    LaunchedEffect(item.id, targetWidthPx, targetHeightPx) {
-        if (bitmap == null && !VideoThumbnailMemoryCache.hasFailed(item.id)) {
-            // Pequeno atraso antes de acessar o Pen Drive: se o usuário rolar rapidamente,
-            // a coroutine é cancelada automaticamente antes de abrir o MediaMetadataRetriever.
-            delay(140L)
+    // Só decodifica miniaturas quando a lista está parada (isListScrolling == false):
+    // garante rolagem 100% fluida em 60fps mesmo em centrais 32-bit com Pen Drive USB 2.0.
+    LaunchedEffect(item.id, isListScrolling, targetWidthPx, targetHeightPx) {
+        if (!isListScrolling && bitmap == null && !VideoThumbnailMemoryCache.hasFailed(item.id)) {
+            delay(100L)
             val loaded = withContext(Dispatchers.IO) {
                 ensureActive()
                 VideoThumbnailMemoryCache.decodeSemaphore.withPermit {
@@ -1143,7 +1274,7 @@ private fun VideoListThumbnail(
             )
         } else {
             Icon(
-                imageVector = Icons.Rounded.Movie,
+                imageVector = VideonIcons.Movie,
                 contentDescription = null,
                 tint = Color(0xFF475569),
                 modifier = Modifier.size(24.dp)
@@ -1165,7 +1296,7 @@ private fun VideoListThumbnail(
                         .background(palette.accent)
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (isPlaying) VideonIcons.Pause else VideonIcons.PlayArrow,
                         contentDescription = null,
                         tint = palette.onAccent,
                         modifier = Modifier.size(18.dp)
@@ -1235,7 +1366,7 @@ fun SplitScreenLeftPane(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.SkipPrevious,
+                            VideonIcons.SkipPrevious,
                             contentDescription = "Anterior",
                             tint = Color.White,
                             modifier = Modifier.size(32.dp)
@@ -1251,7 +1382,7 @@ fun SplitScreenLeftPane(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            if (isPlaying) VideonIcons.Pause else VideonIcons.PlayArrow,
                             contentDescription = "Play/Pause",
                             tint = palette.onAccent,
                             modifier = Modifier.size(36.dp)
@@ -1268,7 +1399,7 @@ fun SplitScreenLeftPane(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.SkipNext,
+                            VideonIcons.SkipNext,
                             contentDescription = "Próximo",
                             tint = Color.White,
                             modifier = Modifier.size(32.dp)
@@ -1285,7 +1416,7 @@ fun SplitScreenLeftPane(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.PictureInPictureAlt,
+                            VideonIcons.PictureInPictureAlt,
                             contentDescription = "PiP",
                             tint = palette.accent,
                             modifier = Modifier.size(26.dp)
@@ -1315,7 +1446,7 @@ fun SplitScreenLeftPane(
                 ) {
                     StorageOptionButton(
                         label = "Todas",
-                        icon = Icons.Rounded.Layers,
+                        icon = VideonIcons.Layers,
                         selected = activeStorageSlot == StorageSlot.ALL,
                         onClick = { onSelectStorageSlot(StorageSlot.ALL) },
                         modifier = Modifier.weight(1f)
@@ -1332,7 +1463,7 @@ fun SplitScreenLeftPane(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Rounded.Tune,
+                                VideonIcons.Tune,
                                 contentDescription = "Escolher pastas de Todas",
                                 tint = if (hasCustomAllFilter) Color.White else palette.accent,
                                 modifier = Modifier.size(22.dp)
@@ -1343,7 +1474,7 @@ fun SplitScreenLeftPane(
 
                 StorageOptionButton(
                     label = "Pen Drive",
-                    icon = Icons.Rounded.Usb,
+                    icon = VideonIcons.Usb,
                     selected = activeStorageSlot == StorageSlot.USB,
                     onClick = { onSelectStorageSlot(StorageSlot.USB) },
                     modifier = Modifier.weight(1f)
@@ -1357,7 +1488,7 @@ fun SplitScreenLeftPane(
             ) {
                 StorageOptionButton(
                     label = "Cartão SD",
-                    icon = Icons.Rounded.SdCard,
+                    icon = VideonIcons.SdCard,
                     selected = activeStorageSlot == StorageSlot.SD_CARD,
                     onClick = { onSelectStorageSlot(StorageSlot.SD_CARD) },
                     modifier = Modifier.weight(1f)
@@ -1365,7 +1496,7 @@ fun SplitScreenLeftPane(
 
                 StorageOptionButton(
                     label = "Interna",
-                    icon = Icons.Rounded.Storage,
+                    icon = VideonIcons.Storage,
                     selected = activeStorageSlot == StorageSlot.INTERNAL,
                     onClick = { onSelectStorageSlot(StorageSlot.INTERNAL) },
                     modifier = Modifier.weight(1f)
@@ -1421,6 +1552,10 @@ private fun StorageOptionButton(
 @Composable
 fun SplitScreenFileList(
     state: PlayerUiState,
+    updateStatusFlow: StateFlow<UpdateStatus>,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
     onSelectVideo: (VideoFileItem) -> Unit,
     onOpenSubfolder: (FolderEntry) -> Unit,
     onNavigateUp: () -> Unit,
@@ -1443,6 +1578,7 @@ fun SplitScreenFileList(
 ) {
     val palette = LocalAutoCinePalette.current
     val listState = rememberLazyListState()
+    val isListScrolling by remember { derivedStateOf { listState.isScrollInProgress } }
 
     val hasSearchQuery by remember(state.searchQuery) {
         derivedStateOf { state.searchQuery.isNotEmpty() }
@@ -1497,6 +1633,13 @@ fun SplitScreenFileList(
             .background(Color(0xFF0A0D14))
             .padding(14.dp)
     ) {
+        // Banner discreto e isolado de atualização disponível (só aparece quando há nova versão no GitHub)
+        UpdateAvailableBanner(
+            updateStatusFlow = updateStatusFlow,
+            onInstallUpdate = onInstallUpdate,
+            onDismissUpdate = onDismissUpdate
+        )
+
         // Cabeçalho da pasta + Filtrar (modo Todas) + Ordenar + Atualizar + Configurações (engrenagem)
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1533,7 +1676,7 @@ fun SplitScreenFileList(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
                         ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = "Filtrar Pastas", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(VideonIcons.Tune, contentDescription = "Filtrar Pastas", tint = Color.White, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Filtrar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -1548,7 +1691,7 @@ fun SplitScreenFileList(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
                     ) {
-                        Icon(Icons.Rounded.SortByAlpha, contentDescription = "Ordenar", tint = palette.accent, modifier = Modifier.size(20.dp))
+                        Icon(VideonIcons.SortByAlpha, contentDescription = "Ordenar", tint = palette.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(state.sortOrder.label, color = Color.White, fontSize = 14.sp)
                     }
@@ -1562,7 +1705,7 @@ fun SplitScreenFileList(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar", tint = palette.accent, modifier = Modifier.size(20.dp))
+                        Icon(VideonIcons.Refresh, contentDescription = "Atualizar", tint = palette.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Atualizar", color = Color.White, fontSize = 14.sp)
                     }
@@ -1576,7 +1719,7 @@ fun SplitScreenFileList(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.Settings,
+                            VideonIcons.Settings,
                             contentDescription = "Configurações",
                             tint = palette.accent,
                             modifier = Modifier.size(22.dp)
@@ -1602,7 +1745,7 @@ fun SplitScreenFileList(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = palette.accent, modifier = Modifier.size(20.dp))
+                        Icon(VideonIcons.ArrowBack, contentDescription = "Voltar", tint = palette.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Voltar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -1623,7 +1766,7 @@ fun SplitScreenFileList(
                             .padding(horizontal = 4.dp, vertical = 6.dp)
                     )
                     state.folderBreadcrumbs.forEachIndexed { idx, segment ->
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                        Icon(VideonIcons.ChevronRight, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
                         val isLast = idx == state.folderBreadcrumbs.lastIndex
                         Text(
                             text = segment,
@@ -1646,7 +1789,7 @@ fun SplitScreenFileList(
             value = state.searchQuery,
             onValueChange = onSearchChange,
             placeholder = { Text("Pesquisar vídeo (ex: gode, forro)...") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.accent) },
+            leadingIcon = { Icon(VideonIcons.Search, contentDescription = null, tint = palette.accent) },
             trailingIcon = {
                 if (hasSearchQuery) {
                     val onClearSearch = remember(onSearchChange) { { onSearchChange("") } }
@@ -1710,6 +1853,7 @@ fun SplitScreenFileList(
                     item = item,
                     isCurrent = isCurrent,
                     isPlayingCurrent = isCurrent && state.isPlaying,
+                    isListScrolling = isListScrolling,
                     showFolderOrigin = showFolderOrigin,
                     onSelectVideo = onSelectVideo,
                     onRequestDelete = onRequestDelete
@@ -1718,12 +1862,15 @@ fun SplitScreenFileList(
         }
     }
 
-    // Modal de Configurações (Tamanho da Interface + Tema de Cores + Inicialização Automática)
+    // Modal de Configurações (Tamanho da Interface + Tema de Cores + Inicialização Automática + Auto-Update)
     if (state.isSettingsOpen) {
         SettingsDialog(
             currentScale = state.uiScaleLevel,
             currentTheme = state.colorTheme,
             startOnBoot = state.startOnBoot,
+            updateStatusFlow = updateStatusFlow,
+            onCheckUpdate = onCheckUpdate,
+            onInstallUpdate = onInstallUpdate,
             onSelectScale = onSelectUiScale,
             onSelectTheme = onSelectColorTheme,
             onToggleStartOnBoot = onToggleStartOnBoot,
@@ -1793,7 +1940,7 @@ private fun SubfolderListRow(
                 .clip(IconBoxShape12)
                 .background(palette.accentSoft)
         ) {
-            Icon(Icons.Rounded.Folder, contentDescription = null, tint = palette.accent, modifier = Modifier.size(28.dp))
+            Icon(VideonIcons.Folder, contentDescription = null, tint = palette.accent, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -1811,7 +1958,7 @@ private fun SubfolderListRow(
                 fontSize = 13.sp
             )
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.accent, modifier = Modifier.size(28.dp))
+        Icon(VideonIcons.ChevronRight, contentDescription = null, tint = palette.accent, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -1821,6 +1968,7 @@ private fun VideoListRow(
     item: VideoFileItem,
     isCurrent: Boolean,
     isPlayingCurrent: Boolean,
+    isListScrolling: Boolean,
     showFolderOrigin: Boolean,
     onSelectVideo: (VideoFileItem) -> Unit,
     onRequestDelete: (VideoFileItem) -> Unit
@@ -1849,7 +1997,8 @@ private fun VideoListRow(
             VideoListThumbnail(
                 item = item,
                 isCurrent = isCurrent,
-                isPlaying = isPlayingCurrent
+                isPlaying = isPlayingCurrent,
+                isListScrolling = isListScrolling
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1873,7 +2022,7 @@ private fun VideoListRow(
             }
             IconButton(onClick = onDeleteClick, modifier = Modifier.size(52.dp)) {
                 Icon(
-                    Icons.Rounded.Delete,
+                    VideonIcons.Delete,
                     contentDescription = "Excluir \${item.name}",
                     tint = Color(0xFF94A3B8)
                 )
@@ -1884,10 +2033,141 @@ private fun VideoListRow(
 }
 
 @Composable
+private fun UpdateAvailableBanner(
+    updateStatusFlow: StateFlow<UpdateStatus>,
+    onInstallUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit
+) {
+    val palette = LocalAutoCinePalette.current
+    val status by updateStatusFlow.collectAsState()
+
+    when (val s = status) {
+        is UpdateStatus.Available -> {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.accentSoft,
+                border = BorderStroke(1.dp, palette.accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = VideonIcons.Download,
+                        contentDescription = "Atualização",
+                        tint = palette.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Nova versão VIDEON v\${s.info.versionName} disponível",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = s.info.notes,
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = onDismissUpdate) {
+                        Text("Depois", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = onInstallUpdate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        )
+                    ) {
+                        Text("Atualizar", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        is UpdateStatus.Downloading -> {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF151E2E),
+                border = BorderStroke(1.dp, palette.accent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(
+                        text = "Baixando VIDEON v\${s.info.versionName} (\${(s.progress * 100f).roundToInt()}%)...",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { s.progress.coerceIn(0f, 1f) },
+                        color = palette.accent,
+                        trackColor = Color(0x33FFFFFF),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+        }
+        is UpdateStatus.ReadyToInstall -> {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF064E3B),
+                border = BorderStroke(1.dp, Color(0xFF34D399)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "VIDEON v\${s.info.versionName} baixado e pronto para instalar",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = onInstallUpdate,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF34D399),
+                            contentColor = Color(0xFF042016)
+                        )
+                    ) {
+                        Text("Instalar", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        else -> Unit
+    }
+}
+
+@Composable
 private fun SettingsDialog(
     currentScale: UiScaleLevel,
     currentTheme: AppColorTheme,
     startOnBoot: Boolean,
+    updateStatusFlow: StateFlow<UpdateStatus>,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onSelectScale: (UiScaleLevel) -> Unit,
     onSelectTheme: (AppColorTheme) -> Unit,
     onToggleStartOnBoot: (Boolean) -> Unit,
@@ -1896,6 +2176,7 @@ private fun SettingsDialog(
     val palette = LocalAutoCinePalette.current
     val context = LocalContext.current
     var showDiagnostics by remember { mutableStateOf(false) }
+    val updateStatus by updateStatusFlow.collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1904,7 +2185,7 @@ private fun SettingsDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Rounded.Settings,
+                    VideonIcons.Settings,
                     contentDescription = null,
                     tint = palette.accent,
                     modifier = Modifier.size(24.dp)
@@ -1959,7 +2240,7 @@ private fun SettingsDialog(
                                     ) {
                                         if (selected) {
                                             Icon(
-                                                Icons.Rounded.Check,
+                                                VideonIcons.Check,
                                                 contentDescription = null,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(16.dp)
@@ -2023,7 +2304,7 @@ private fun SettingsDialog(
                                         ) {
                                             if (selected) {
                                                 Icon(
-                                                    Icons.Rounded.Check,
+                                                    VideonIcons.Check,
                                                     contentDescription = null,
                                                     tint = theme.onAccent,
                                                     modifier = Modifier.size(14.dp)
@@ -2078,7 +2359,7 @@ private fun SettingsDialog(
                                 .background(if (startOnBoot) palette.accent else Color(0xFF0F172A))
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PowerSettingsNew,
+                                imageVector = VideonIcons.PowerSettingsNew,
                                 contentDescription = null,
                                 tint = if (startOnBoot) palette.onAccent else Color(0xFF94A3B8),
                                 modifier = Modifier.size(22.dp)
@@ -2111,9 +2392,127 @@ private fun SettingsDialog(
                     }
                 }
 
+                // Permissão "Sobrepor outros apps" (SYSTEM_ALERT_WINDOW) necessária no Android 10+ para abrir sozinho
+                val canDrawOverlays = remember(showDiagnostics, startOnBoot) {
+                    runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
+                }
+                Surface(
+                    onClick = {
+                        runCatching {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:\${context.packageName}")
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (canDrawOverlays) Color(0xFF064E3B) else Color(0xFF1A2234),
+                    border = BorderStroke(1.dp, if (canDrawOverlays) Color(0xFF34D399) else palette.accent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text(
+                            text = if (canDrawOverlays) {
+                                "Permissão Abrir Sozinho (Sobrepor Apps): ATIVADA"
+                            } else {
+                                "Liberar Abertura Automática (Sobrepor Apps)"
+                            },
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 HorizontalDivider(color = Color(0x18FFFFFF))
 
-                // 4. Diagnóstico de Volume / Brilho Real da Multimídia + Permissão WRITE_SETTINGS
+                // 4. Atualização Automática direto no App (VIDEON)
+                Text(
+                    text = "Atualização do VIDEON (v\${BuildConfig.VERSION_NAME})",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF151E2E),
+                    border = BorderStroke(1.dp, Color(0x26FFFFFF)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        val statusLabel = when (val st = updateStatus) {
+                            UpdateStatus.Idle -> "Recebe novas versões automaticamente pelo Wi-Fi."
+                            UpdateStatus.Checking -> "Verificando se há nova versão..."
+                            UpdateStatus.UpToDate -> "VIDEON já está na versão mais recente (v\${BuildConfig.VERSION_NAME})."
+                            is UpdateStatus.Available -> "Nova versão v\${st.info.versionName} (\${st.info.abi}) disponível!"
+                            is UpdateStatus.Downloading -> "Baixando v\${st.info.versionName}: \${(st.progress * 100f).roundToInt()}%"
+                            is UpdateStatus.ReadyToInstall -> "v\${st.info.versionName} baixada! Toque abaixo para instalar."
+                            is UpdateStatus.Error -> st.message
+                        }
+                        Text(
+                            text = statusLabel,
+                            color = Color(0xFFE2E8F0),
+                            fontSize = 12.sp
+                        )
+                        if (updateStatus is UpdateStatus.Downloading) {
+                            val prog = (updateStatus as UpdateStatus.Downloading).progress
+                            LinearProgressIndicator(
+                                progress = { prog.coerceIn(0f, 1f) },
+                                color = palette.accent,
+                                trackColor = Color(0x33FFFFFF),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                            )
+                        }
+                        val actionLabel = when (updateStatus) {
+                            is UpdateStatus.Available -> "Baixar e Atualizar"
+                            is UpdateStatus.ReadyToInstall -> "Instalar Agora"
+                            UpdateStatus.Checking -> "Verificando..."
+                            is UpdateStatus.Downloading -> "Baixando..."
+                            else -> "Verificar Atualizações"
+                        }
+                        val actionEnabled = updateStatus !is UpdateStatus.Checking && updateStatus !is UpdateStatus.Downloading
+                        Button(
+                            onClick = {
+                                if (updateStatus is UpdateStatus.Available || updateStatus is UpdateStatus.ReadyToInstall) {
+                                    onInstallUpdate()
+                                } else {
+                                    onCheckUpdate()
+                                }
+                            },
+                            enabled = actionEnabled,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accentDark,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = VideonIcons.Download,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color(0x18FFFFFF))
+
+                // 5. Diagnóstico de Volume / Brilho Real da Multimídia + Permissão WRITE_SETTINGS
                 Text(
                     text = "Hardware da Multimídia",
                     color = Color(0xFFCBD5E1),
@@ -2499,9 +2898,9 @@ private fun AllFoldersFilterDialog(
                         val selectedCount = group.folders.count { it.id in draftSelected }
                         val allInGroupSelected = groupIds.isNotEmpty() && selectedCount == groupIds.size
                         val groupIcon = when (group.label) {
-                            "Pen Drive" -> Icons.Rounded.Usb
-                            "Cartão SD" -> Icons.Rounded.SdCard
-                            else -> Icons.Rounded.Storage
+                            "Pen Drive" -> VideonIcons.Usb
+                            "Cartão SD" -> VideonIcons.SdCard
+                            else -> VideonIcons.Storage
                         }
 
                         item(key = "group_\${group.label}", contentType = "group_header") {
@@ -2524,9 +2923,9 @@ private fun AllFoldersFilterDialog(
                             ) {
                                 Icon(
                                     imageVector = if (isGroupExpanded) {
-                                        Icons.Rounded.KeyboardArrowDown
+                                        VideonIcons.KeyboardArrowDown
                                     } else {
-                                        Icons.Rounded.ChevronRight
+                                        VideonIcons.ChevronRight
                                     },
                                     contentDescription = if (isGroupExpanded) "Recolher \${group.label}" else "Expandir \${group.label}",
                                     tint = palette.accent,
@@ -2608,9 +3007,9 @@ private fun AllFoldersFilterDialog(
                                         ) {
                                             Icon(
                                                 imageVector = if (isFolderExpanded) {
-                                                    Icons.Rounded.KeyboardArrowDown
+                                                    VideonIcons.KeyboardArrowDown
                                                 } else {
-                                                    Icons.Rounded.ChevronRight
+                                                    VideonIcons.ChevronRight
                                                 },
                                                 contentDescription = if (isFolderExpanded) "Recolher \${folder.name}" else "Expandir \${folder.name}",
                                                 tint = palette.accent,
@@ -2824,9 +3223,13 @@ private fun SplitScreenContent(
                 .padding(14.dp)
         )
 
-        // Direita: Navegação instantânea por subpastas + Lista com miniaturas sob demanda, busca com Limpar, configurações, refresh e delete
+        // Direita: Navegação instantânea por subpastas + Lista com miniaturas sob demanda, busca com Limpar, configurações, auto-update, refresh e delete
         SplitScreenFileList(
             state = state,
+            updateStatusFlow = viewModel.updateStatus,
+            onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
+            onInstallUpdate = viewModel::downloadAndInstallUpdate,
+            onDismissUpdate = viewModel::dismissUpdateNotice,
             onSelectVideo = viewModel::playVideoFromList,
             onOpenSubfolder = viewModel::openSubfolder,
             onNavigateUp = viewModel::navigateUpFolder,
@@ -2963,7 +3366,7 @@ private fun VlcVideoSurface(
     path: 'app/src/main/java/com/autocine/player/MainActivity.kt',
     category: 'ui',
     language: 'kotlin',
-    summary: 'Activity paisagem com cold start assíncrono, PiP, volume híbrido, onTrimMemory e BootReceiver',
+    summary: 'Activity paisagem com cold start assíncrono, volume real em thread dedicada, brilho triplo, onTrimMemory e BootReceiver',
     content: `package com.autocine.player
 
 import android.Manifest

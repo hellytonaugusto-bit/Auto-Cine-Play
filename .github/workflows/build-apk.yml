@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build & Release VIDEON APK
 
 on:
   push:
@@ -7,9 +7,12 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
-    name: Compilar AutoCine Player (Debug APK)
+    name: Compilar VIDEON (Release R8 Otimizado)
     runs-on: ubuntu-latest
 
     steps:
@@ -37,13 +40,115 @@ jobs:
       - name: Aceitar licenças do Android SDK (se necessário)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Compilar APK de depuração
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Restaurar cache da keystore de assinatura (fallback quando Secrets não configurados)
+        id: keystore-cache
+        uses: actions/cache@v4
+        with:
+          path: .videon-keystore
+          key: videon-release-keystore-v1
 
-      - name: Publicar APKs de depuração nos Artifacts
+      - name: Preparar keystore de assinatura Release fixa (para Auto-Update compatível)
+        env:
+          KEYSTORE_B64: ${{ secrets.VIDEON_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.VIDEON_KEYSTORE_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.VIDEON_KEY_ALIAS }}
+          KEY_PASS_SECRET: ${{ secrets.VIDEON_KEY_PASSWORD }}
+        run: |
+          mkdir -p .videon-keystore
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > .videon-keystore/videon-release.jks
+            echo "VIDEON_KEYSTORE_PATH=$GITHUB_WORKSPACE/.videon-keystore/videon-release.jks" >> "$GITHUB_ENV"
+            echo "VIDEON_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            echo "VIDEON_KEY_ALIAS=${KEY_ALIAS_SECRET:-videon}" >> "$GITHUB_ENV"
+            echo "VIDEON_KEY_PASSWORD=${KEY_PASS_SECRET:-$KEYSTORE_PASS}" >> "$GITHUB_ENV"
+          else
+            if [ ! -f .videon-keystore/videon-release.jks ]; then
+              keytool -genkeypair -v \
+                -keystore .videon-keystore/videon-release.jks \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -alias videon \
+                -storepass videonrelease2026 \
+                -keypass videonrelease2026 \
+                -dname "CN=VIDEON, OU=Automotive, O=VIDEON, L=BR, S=SP, C=BR"
+            fi
+            echo "VIDEON_KEYSTORE_PATH=$GITHUB_WORKSPACE/.videon-keystore/videon-release.jks" >> "$GITHUB_ENV"
+            echo "VIDEON_KEYSTORE_PASSWORD=videonrelease2026" >> "$GITHUB_ENV"
+            echo "VIDEON_KEY_ALIAS=videon" >> "$GITHUB_ENV"
+            echo "VIDEON_KEY_PASSWORD=videonrelease2026" >> "$GITHUB_ENV"
+          fi
+
+      - name: Definir versão incremental automática
+        run: |
+          VC=$((200 + GITHUB_RUN_NUMBER))
+          VN="2.0.${GITHUB_RUN_NUMBER}"
+          echo "VIDEON_VERSION_CODE=$VC" >> "$GITHUB_ENV"
+          echo "VIDEON_VERSION_NAME=$VN" >> "$GITHUB_ENV"
+          echo "Compilando VIDEON v${VN} (versionCode=${VC})"
+
+      - name: Compilar APKs Release otimizados (R8 + ABI Splits)
+        run: ./gradlew assembleRelease -PversionCode=$VIDEON_VERSION_CODE -PversionName=$VIDEON_VERSION_NAME --stacktrace
+
+      - name: Preparar arquivos de Release e update-manifest.json
+        run: |
+          mkdir -p release-dist
+          cp app/build/outputs/apk/release/*armeabi-v7a*.apk release-dist/videon-armeabi-v7a-release.apk
+          cp app/build/outputs/apk/release/*arm64-v8a*.apk release-dist/videon-arm64-v8a-release.apk
+          cp app/build/outputs/apk/release/*x86_64*.apk release-dist/videon-x86_64-release.apk
+
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          export COMMIT_MSG
+          python3 - <<'PY'
+          import json, os
+          repo = os.environ["GITHUB_REPOSITORY"]
+          vn = os.environ["VIDEON_VERSION_NAME"]
+          vc = int(os.environ["VIDEON_VERSION_CODE"])
+          notes = os.environ.get("COMMIT_MSG", "Melhorias de performance e estabilidade.")
+          base = f"https://github.com/{repo}/releases/download/v{vn}"
+          manifest = {
+              "versionCode": vc,
+              "versionName": vn,
+              "notes": notes,
+              "apks": {
+                  "armeabi-v7a": f"{base}/videon-armeabi-v7a-release.apk",
+                  "arm64-v8a": f"{base}/videon-arm64-v8a-release.apk",
+                  "x86_64": f"{base}/videon-x86_64-release.apk",
+              },
+          }
+          with open("release-dist/update-manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+          PY
+          cat release-dist/update-manifest.json
+          ls -lh release-dist/
+
+      - name: Publicar APKs Release nos Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: autocine-player-debug-apks
-          path: app/build/outputs/apk/debug/*.apk
+          name: videon-release-apks
+          path: |
+            release-dist/*.apk
+            release-dist/update-manifest.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publicar GitHub Release automático (alimenta Auto-Update no App)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${VIDEON_VERSION_NAME}"
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          gh release view "$TAG" >/dev/null 2>&1 && gh release delete "$TAG" --yes || true
+          gh release create "$TAG" \
+            release-dist/videon-armeabi-v7a-release.apk \
+            release-dist/videon-arm64-v8a-release.apk \
+            release-dist/videon-x86_64-release.apk \
+            release-dist/update-manifest.json \
+            --title "VIDEON ${TAG}" \
+            --notes "Compilação automática Release otimizada (R8 + ABI Splits).
+
+          Última alteração: ${COMMIT_MSG}
+
+          - **Central Multimídia 32-bit (Essgoo / ARMv7)**: videon-armeabi-v7a-release.apk
+          - **Android 64-bit (ARMv8)**: videon-arm64-v8a-release.apk
+          - **Simulação PC (WSA / Emulador x86_64)**: videon-x86_64-release.apk" \
+            --latest
