@@ -110,6 +110,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _updateStatus = MutableStateFlow<UpdateStatus>(UpdateStatus.Idle)
     val updateStatus: StateFlow<UpdateStatus> = _updateStatus.asStateFlow()
     private var updateJob: Job? = null
+    private var pendingMountRestoreJob: Job? = null
+    private var lastRestoredSnapshot: LastPlaybackSnapshot = LastPlaybackSnapshot()
 
     init {
         viewModelScope.launch {
@@ -122,6 +124,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val (saved, syncResume) = withContext(Dispatchers.IO) {
                 prefs.prefsFlow.first() to prefs.readLastPlaybackSync()
             }
+            lastRestoredSnapshot = syncResume
             val savedSelection = if (saved.allFilterCustomized) saved.selectedAllFolderIds else null
 
             val rawPos = syncResume.positionMs.coerceAtLeast(saved.lastPositionMs)
@@ -129,11 +132,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             // Se o vídeo já estava nos últimos 5 segundos, reinicia do começo ao reabrir
             val effectiveResumeMs = if (rawDur > 10_000L && rawPos >= rawDur - 5_000L) 0L else rawPos
 
+            // Prioriza a memória persistida síncrona da última pasta/subpasta escolhida (independe de videoUri)
+            val hasSyncFolder = syncResume.folderUri.isNotEmpty() || syncResume.isAllFoldersMode
             val resumeFolderUri = syncResume.folderUri.ifEmpty { saved.folderUri }
             val resumeFolderName = syncResume.folderName.ifEmpty { saved.folderDisplayName }
-            val resumeSlot = if (syncResume.videoUri.isNotEmpty()) syncResume.storageSlot else saved.activeStorageSlot
-            val resumeIsAll = if (syncResume.videoUri.isNotEmpty()) syncResume.isAllFoldersMode else saved.playAllFolders
-            val resumeRelPath = if (syncResume.videoUri.isNotEmpty() && !resumeIsAll) syncResume.relativePath else emptyList()
+            val resumeSlot = if (hasSyncFolder) syncResume.storageSlot else saved.activeStorageSlot
+            val resumeIsAll = if (hasSyncFolder) syncResume.isAllFoldersMode else saved.playAllFolders
+            val resumeRelPath = if (!resumeIsAll) {
+                syncResume.relativePath.ifEmpty { saved.lastRelativePath }
+            } else {
+                emptyList()
+            }
 
             val canResumeDirect = syncResume.videoUri.isNotEmpty() &&
                 repository.isVideoUriAccessible(syncResume.videoUri)
@@ -154,7 +163,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 null
             }
 
-            savedResumeVideoId = restoredVideo?.id ?: saved.lastVideoId
+            savedResumeVideoId = restoredVideo?.id ?: syncResume.videoId.ifEmpty { saved.lastVideoId }
             savedResumePositionMs = effectiveResumeMs
             activeQueueRootUri = resumeFolderUri
             activeQueueRootName = resumeFolderName
@@ -224,6 +233,126 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     autoResumeVideoId = savedResumeVideoId,
                     replaceActiveQueue = true,
                     forceRefresh = false
+                )
+            }
+
+            // Se o carro ficou desligado por horas (Cold Boot) e o Pen Drive ainda está montando,
+            // mantém a última pasta selecionada e tenta novamente automaticamente assim que o USB montar.
+            val needsMountRetry = (!canResumeDirect && syncResume.videoUri.isNotEmpty()) ||
+                (resumeIsAll && _uiState.value.allVideos.isEmpty()) ||
+                (!resumeIsAll && resumeFolderUri.isNotEmpty() &&
+                    _uiState.value.browsedVideos.isEmpty() && _uiState.value.currentSubfolders.isEmpty())
+            if (needsMountRetry) {
+                scheduleDelayedStorageRestore(
+                    resumeFolderUri = resumeFolderUri,
+                    resumeFolderName = resumeFolderName,
+                    resumeSlot = resumeSlot,
+                    resumeRelPath = resumeRelPath,
+                    resumeIsAll = resumeIsAll,
+                    savedSelection = savedSelection,
+                    savedVideoUri = syncResume.videoUri
+                )
+            }
+        }
+    }
+
+    private fun scheduleDelayedStorageRestore(
+        resumeFolderUri: String,
+        resumeFolderName: String,
+        resumeSlot: StorageSlot,
+        resumeRelPath: List<String>,
+        resumeIsAll: Boolean,
+        savedSelection: Set<String>?,
+        savedVideoUri: String
+    ) {
+        pendingMountRestoreJob?.cancel()
+        pendingMountRestoreJob = viewModelScope.launch {
+            for (attempt in 1..16) {
+                delay(2500L)
+                // Se o usuário já mudou de pasta ou algum vídeo já está reproduzindo normalmente, encerra a espera
+                if (service?.engine?.isPlaying() == true && _uiState.value.allVideos.isNotEmpty()) {
+                    return@launch
+                }
+                val storageReady = when {
+                    savedVideoUri.isNotEmpty() && repository.isVideoUriAccessible(savedVideoUri) -> true
+                    !resumeIsAll && resumeFolderUri.isNotEmpty() &&
+                        repository.isFolderAccessible(resumeFolderUri, resumeRelPath) -> true
+                    resumeIsAll && resumeFolderUri.isNotEmpty() &&
+                        repository.isFolderAccessible(resumeFolderUri, emptyList()) -> true
+                    else -> false
+                }
+                if (storageReady) {
+                    if (resumeIsAll) {
+                        loadAllFolders(
+                            savedFolderUri = resumeFolderUri,
+                            selectedFolderIds = savedSelection,
+                            autoResumeVideoId = savedResumeVideoId,
+                            forceRefresh = true
+                        )
+                    } else if (resumeFolderUri.isNotEmpty()) {
+                        loadDirectory(
+                            uriString = resumeFolderUri,
+                            rootName = resumeFolderName,
+                            slot = resumeSlot,
+                            relativePath = resumeRelPath,
+                            knownDocumentId = null,
+                            autoResumeVideoId = savedResumeVideoId,
+                            replaceActiveQueue = true,
+                            forceRefresh = true
+                        )
+                    }
+                    // Se o vídeo da pasta montada ainda não iniciou (tentativa anterior falhou antes do USB montar), força início agora
+                    val cur = _uiState.value.currentVideo ?: _uiState.value.allVideos.firstOrNull()
+                    if (cur != null && service != null && service?.engine?.isPlaying() != true) {
+                        val resumeMs = if (cur.id == savedResumeVideoId || cur.uri.toString() == savedVideoUri) {
+                            savedResumePositionMs
+                        } else {
+                            0L
+                        }
+                        playVideo(cur, resumePositionMs = resumeMs, forceRestart = true)
+                    }
+                    if (_uiState.value.allVideos.isNotEmpty() || _uiState.value.currentSubfolders.isNotEmpty()) {
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Chamado no onResume / montagem tardia de mídia externa para recuperar instantaneamente
+     * a última pasta escolhida caso ela ainda estivesse vazia aguardando o Pen Drive montar.
+     */
+    fun retryRestoreSavedFolderIfNeeded() {
+        val state = _uiState.value
+        val emptyWaiting = state.browsedVideos.isEmpty() && state.currentSubfolders.isEmpty() &&
+            (state.folderUri.isNotEmpty() || state.isAllFoldersMode)
+        if (!emptyWaiting) return
+        val resumeUri = state.folderUri.ifEmpty { lastRestoredSnapshot.folderUri }
+        val resumeName = state.rootFolderName.ifEmpty { lastRestoredSnapshot.folderName }
+        val resumeRel = state.folderBreadcrumbs.ifEmpty { lastRestoredSnapshot.relativePath }
+        val resumeSlot = state.activeStorageSlot
+        val resumeIsAll = state.isAllFoldersMode
+        val savedSelection = state.selectedAllFolderIds
+
+        viewModelScope.launch {
+            if (resumeIsAll) {
+                loadAllFolders(
+                    savedFolderUri = resumeUri,
+                    selectedFolderIds = savedSelection,
+                    autoResumeVideoId = savedResumeVideoId,
+                    forceRefresh = true
+                )
+            } else if (resumeUri.isNotEmpty() && repository.isFolderAccessible(resumeUri, resumeRel)) {
+                loadDirectory(
+                    uriString = resumeUri,
+                    rootName = resumeName,
+                    slot = resumeSlot,
+                    relativePath = resumeRel,
+                    knownDocumentId = null,
+                    autoResumeVideoId = savedResumeVideoId,
+                    replaceActiveQueue = true,
+                    forceRefresh = true
                 )
             }
         }
@@ -340,6 +469,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onFolderSelected(uriString: String, displayName: String, slot: StorageSlot = StorageSlot.USB) {
+        pendingMountRestoreJob?.cancel()
         viewModelScope.launch {
             val resolvedName = if (displayName.isNotBlank()) {
                 displayName
@@ -352,7 +482,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 repository.resolveTreeDisplayName(Uri.parse(uriString), fallback)
             }
-            prefs.saveFolder(uriString, resolvedName, slot)
+            prefs.saveLastFolderChoice(
+                folderUri = uriString,
+                folderName = resolvedName,
+                relativePath = emptyList(),
+                storageSlot = slot,
+                isAllFoldersMode = false
+            )
             _uiState.update {
                 when (slot) {
                     StorageSlot.USB -> it.copy(usbFolderUri = uriString, usbFolderName = resolvedName)
@@ -374,13 +510,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectStorageSlot(slot: StorageSlot, onRequestFolderPicker: (StorageSlot) -> Unit) {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         when (slot) {
             StorageSlot.ALL -> enableAllFoldersMode()
             StorageSlot.USB -> {
                 if (state.usbFolderUri.isNotEmpty() && state.activeStorageSlot != StorageSlot.USB) {
                     viewModelScope.launch {
-                        prefs.saveFolder(state.usbFolderUri, state.usbFolderName, StorageSlot.USB)
+                        prefs.saveLastFolderChoice(
+                            folderUri = state.usbFolderUri,
+                            folderName = state.usbFolderName,
+                            relativePath = emptyList(),
+                            storageSlot = StorageSlot.USB,
+                            isAllFoldersMode = false
+                        )
                         loadDirectory(
                             uriString = state.usbFolderUri,
                             rootName = state.usbFolderName,
@@ -399,7 +542,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             StorageSlot.SD_CARD -> {
                 if (state.sdFolderUri.isNotEmpty() && state.activeStorageSlot != StorageSlot.SD_CARD) {
                     viewModelScope.launch {
-                        prefs.saveFolder(state.sdFolderUri, state.sdFolderName, StorageSlot.SD_CARD)
+                        prefs.saveLastFolderChoice(
+                            folderUri = state.sdFolderUri,
+                            folderName = state.sdFolderName,
+                            relativePath = emptyList(),
+                            storageSlot = StorageSlot.SD_CARD,
+                            isAllFoldersMode = false
+                        )
                         loadDirectory(
                             uriString = state.sdFolderUri,
                             rootName = state.sdFolderName,
@@ -426,7 +575,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                     if (internalPath != null) {
-                        prefs.saveFolder(internalPath, "Memória Interna", StorageSlot.INTERNAL)
+                        prefs.saveLastFolderChoice(
+                            folderUri = internalPath,
+                            folderName = "Memória Interna",
+                            relativePath = emptyList(),
+                            storageSlot = StorageSlot.INTERNAL,
+                            isAllFoldersMode = false
+                        )
                         loadDirectory(
                             uriString = internalPath,
                             rootName = "Memória Interna",
@@ -447,11 +602,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * Entra em uma subpasta instantaneamente usando cache em memória quando disponível (0 ms),
-     * sem interromper o vídeo que está tocando no Mini-Player.
+     * sem interromper o vídeo que está tocando no Mini-Player, e persiste a última pasta escolhida.
      */
     fun openSubfolder(entry: FolderEntry) {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         if (state.folderUri.isEmpty()) return
+        viewModelScope.launch {
+            prefs.saveLastFolderChoice(
+                folderUri = state.folderUri,
+                folderName = state.rootFolderName,
+                relativePath = entry.relativePath,
+                storageSlot = state.activeStorageSlot,
+                isAllFoldersMode = false
+            )
+        }
         val cached = repository.getCachedDirectoryEntries(state.folderUri, entry.relativePath)
         if (cached != null) {
             applyInstantDirectorySnapshot(
@@ -479,9 +644,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun navigateUpFolder() {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         if (state.folderBreadcrumbs.isEmpty() || state.folderUri.isEmpty()) return
         val parentPath = state.folderBreadcrumbs.dropLast(1)
+        viewModelScope.launch {
+            prefs.saveLastFolderChoice(
+                folderUri = state.folderUri,
+                folderName = state.rootFolderName,
+                relativePath = parentPath,
+                storageSlot = state.activeStorageSlot,
+                isAllFoldersMode = false
+            )
+        }
         val cached = repository.getCachedDirectoryEntries(state.folderUri, parentPath)
         if (cached != null) {
             applyInstantDirectorySnapshot(
@@ -509,9 +684,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun navigateToBreadcrumb(index: Int) {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         if (state.folderUri.isEmpty()) return
         val targetPath = if (index < 0) emptyList() else state.folderBreadcrumbs.take(index + 1)
+        viewModelScope.launch {
+            prefs.saveLastFolderChoice(
+                folderUri = state.folderUri,
+                folderName = state.rootFolderName,
+                relativePath = targetPath,
+                storageSlot = state.activeStorageSlot,
+                isAllFoldersMode = false
+            )
+        }
         val cached = repository.getCachedDirectoryEntries(state.folderUri, targetPath)
         if (cached != null) {
             applyInstantDirectorySnapshot(
@@ -573,6 +758,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun enableAllFoldersMode() {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         val cached = repository.getCachedAllFolders(
             savedFolderUri = state.folderUri,
@@ -581,7 +767,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             sdFolderUri = state.sdFolderUri
         )
         viewModelScope.launch {
-            prefs.savePlayAllFolders(true)
+            prefs.saveLastFolderChoice(
+                folderUri = state.folderUri,
+                folderName = state.rootFolderName,
+                relativePath = emptyList(),
+                storageSlot = StorageSlot.ALL,
+                isAllFoldersMode = true
+            )
             if (cached != null) {
                 _uiState.update {
                     it.copy(
@@ -622,10 +814,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun applyAllFoldersSelection(selectedIds: Set<String>?) {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         viewModelScope.launch {
             prefs.saveSelectedAllFolders(selectedIds)
-            prefs.savePlayAllFolders(true)
+            prefs.saveLastFolderChoice(
+                folderUri = state.folderUri,
+                folderName = state.rootFolderName,
+                relativePath = emptyList(),
+                storageSlot = StorageSlot.ALL,
+                isAllFoldersMode = true
+            )
             _uiState.update {
                 it.copy(
                     selectedAllFolderIds = selectedIds,
@@ -898,6 +1097,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playVideoFromList(item: VideoFileItem) {
+        pendingMountRestoreJob?.cancel()
         val state = _uiState.value
         val currentBrowsed = state.browsedVideos
         val switchingQueue = !isSameVideoQueue(currentBrowsed, state.allVideos)
@@ -975,7 +1175,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         svc.engine.playUri(item.uri, startPositionMs = resumePositionMs, forceRestart = forceRestart)
         svc.updateNotification(item.name, true)
         viewModelScope.launch(Dispatchers.IO) {
-            saveCurrentSnapshotSync(item, resumePositionMs, initialDurationMs, commitImmediately = false)
+            // commitImmediately = true garante gravação física imediata em flash mesmo se o ACC cortar energia sem onStop()
+            saveCurrentSnapshotSync(item, resumePositionMs, initialDurationMs, commitImmediately = true)
+            prefs.saveLastFolderChoice(
+                folderUri = activeQueueRootUri.ifEmpty { _uiState.value.folderUri },
+                folderName = activeQueueRootName.ifEmpty { _uiState.value.rootFolderName },
+                relativePath = activeQueueRelativePath,
+                storageSlot = activeQueueStorageSlot,
+                isAllFoldersMode = activeQueueIsAllMode
+            )
             prefs.saveLastVideoId(item.id)
             prefs.saveLastPositionMs(resumePositionMs)
         }

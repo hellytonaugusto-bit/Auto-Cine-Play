@@ -32,6 +32,10 @@ class VlcPlayerEngine(context: Context) {
     companion object {
         private const val FIXED_VLC_VOLUME = 100
         private const val TIME_EMIT_BUCKET_MS = 500L
+        private const val VOUT_WATCHDOG_INITIAL_MS = 1_800L
+        private const val VOUT_WATCHDOG_SURFACE_MS = 550L
+        private const val CODEC_RELEASE_SETTLE_MS = 160L
+        private const val MAX_VOUT_RECOVERY_ATTEMPTS = 2
     }
 
     private data class PendingPlayRequest(
@@ -51,6 +55,14 @@ class VlcPlayerEngine(context: Context) {
 
     @Volatile
     private var isReleased: Boolean = false
+
+    @Volatile
+    private var activeVoutCount: Int = 0
+
+    private var playGeneration: Long = 0L
+    private var recoveryAttemptsForCurrentMedia: Int = 0
+    private var voutWatchdogRunnable: Runnable? = null
+    private var pendingRecoveryRunnable: Runnable? = null
 
     private var duckMultiplier: Float = 1f
     private var currentAspectRatio: AspectRatioOption = AspectRatioOption.FIT
@@ -134,21 +146,42 @@ class VlcPlayerEngine(context: Context) {
                                     time = resumeMs.coerceIn(0L, maxLen)
                                 }
                                 applyEffectiveVolume()
-                                mainHandler.post { applyAspectRatioInternal(currentAspectRatio) }
+                                mainHandler.post {
+                                    applyAspectRatioInternal(currentAspectRatio)
+                                    if (attachedLayout != null && activeVoutCount <= 0) {
+                                        scheduleVoutWatchdog(VOUT_WATCHDOG_INITIAL_MS)
+                                    }
+                                }
                                 onPlayingChanged?.invoke(true)
                             }
                             MediaPlayer.Event.Vout -> {
+                                activeVoutCount = event.voutCount
                                 if (event.voutCount > 0) {
                                     mainHandler.post {
+                                        cancelVoutWatchdog()
                                         mediaPlayer?.updateVideoSurfaces()
                                         applyAspectRatioInternal(currentAspectRatio)
+                                        // Garante sincronização no frame seguinte de layout da SurfaceView
+                                        attachedLayout?.post {
+                                            if (!isReleased && activeVoutCount > 0) {
+                                                mediaPlayer?.updateVideoSurfaces()
+                                                applyAspectRatioInternal(currentAspectRatio)
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            MediaPlayer.Event.Paused,
+                            MediaPlayer.Event.Paused -> {
+                                val currentPos = time.coerceAtLeast(0L)
+                                if (currentPos > 0L) lastKnownPositionMs = currentPos
+                                mainHandler.post { cancelVoutWatchdog() }
+                                onPlayingChanged?.invoke(false)
+                            }
                             MediaPlayer.Event.Stopped -> {
                                 val currentPos = time.coerceAtLeast(0L)
                                 if (currentPos > 0L) lastKnownPositionMs = currentPos
+                                activeVoutCount = 0
+                                mainHandler.post { cancelVoutWatchdog() }
                                 onPlayingChanged?.invoke(false)
                             }
                             MediaPlayer.Event.TimeChanged -> {
@@ -163,10 +196,40 @@ class VlcPlayerEngine(context: Context) {
                                 }
                             }
                             MediaPlayer.Event.EndReached -> {
+                                activeVoutCount = 0
                                 lastKnownPositionMs = 0L
                                 pendingSeekPositionMs = 0L
                                 lastNotifiedTimeBucket = -1L
+                                mainHandler.post { cancelVoutWatchdog() }
                                 onTrackEnded?.invoke()
+                            }
+                            MediaPlayer.Event.EncounteredError -> {
+                                activeVoutCount = 0
+                                val expectedGen = playGeneration
+                                val uri = currentMediaUri
+                                val resumePos = lastKnownPositionMs
+                                mainHandler.post {
+                                    cancelVoutWatchdog()
+                                    if (!isReleased && expectedGen == playGeneration &&
+                                        uri != null && attachedLayout != null &&
+                                        recoveryAttemptsForCurrentMedia < MAX_VOUT_RECOVERY_ATTEMPTS
+                                    ) {
+                                        recoveryAttemptsForCurrentMedia = MAX_VOUT_RECOVERY_ATTEMPTS
+                                        cancelPendingRecovery()
+                                        val fallback = Runnable {
+                                            pendingRecoveryRunnable = null
+                                            if (!isReleased && expectedGen == playGeneration && attachedLayout != null) {
+                                                openAndStartMedia(
+                                                    uri = uri,
+                                                    startPositionMs = resumePos,
+                                                    allowHwDecoder = false
+                                                )
+                                            }
+                                        }
+                                        pendingRecoveryRunnable = fallback
+                                        mainHandler.postDelayed(fallback, CODEC_RELEASE_SETTLE_MS)
+                                    }
+                                }
                             }
                         }
                     }
@@ -201,6 +264,17 @@ class VlcPlayerEngine(context: Context) {
         attachedLayout = layout
         player.attachViews(layout, null, false, false)
         applyAspectRatioInternal(currentAspectRatio)
+        layout.post {
+            if (!isReleased && attachedLayout === layout) {
+                mediaPlayer?.updateVideoSurfaces()
+                applyAspectRatioInternal(currentAspectRatio)
+                // Se o áudio já estava tocando antes da Surface ficar pronta e nenhum vout subiu,
+                // dispara verificação rápida para recuperar o vídeo automaticamente sem precisar trocar de faixa.
+                if (mediaPlayer?.hasMedia() == true && mediaPlayer?.isPlaying == true && activeVoutCount <= 0) {
+                    scheduleVoutWatchdog(VOUT_WATCHDOG_SURFACE_MS)
+                }
+            }
+        }
     }
 
     /**
@@ -212,6 +286,7 @@ class VlcPlayerEngine(context: Context) {
         }
         val player = mediaPlayer ?: return
         if (attachedLayout === layout) {
+            cancelVoutWatchdog()
             val pos = player.time.coerceAtLeast(0L)
             if (pos > 0L) lastKnownPositionMs = pos
             player.detachViews()
@@ -247,17 +322,43 @@ class VlcPlayerEngine(context: Context) {
 
         if (!forceRestart && hasActiveMediaFor(uri)) {
             applyEffectiveVolume()
-            mainHandler.post { applyAspectRatioInternal(currentAspectRatio) }
+            mainHandler.post {
+                mediaPlayer?.updateVideoSurfaces()
+                applyAspectRatioInternal(currentAspectRatio)
+            }
             if (!player.isPlaying) {
                 player.play()
+            }
+            if (attachedLayout != null && activeVoutCount <= 0) {
+                scheduleVoutWatchdog(VOUT_WATCHDOG_SURFACE_MS)
             }
             return
         }
 
+        playGeneration++
+        recoveryAttemptsForCurrentMedia = 0
+        cancelPendingRecovery()
+        cancelVoutWatchdog()
+
+        openAndStartMedia(
+            uri = uri,
+            startPositionMs = startPositionMs,
+            allowHwDecoder = true
+        )
+    }
+
+    private fun openAndStartMedia(
+        uri: Uri,
+        startPositionMs: Long,
+        allowHwDecoder: Boolean
+    ) {
+        val vlc = libVlc ?: return
+        val player = mediaPlayer ?: return
+
         closeActiveDescriptor()
 
         val media = if (uri.scheme == "content") {
-            val pfd = appContext.contentResolver.openFileDescriptor(uri, "r")
+            val pfd = runCatching { appContext.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
             currentPfd = pfd
             if (pfd != null) {
                 Media(vlc, pfd.fileDescriptor)
@@ -270,10 +371,17 @@ class VlcPlayerEngine(context: Context) {
 
         // Sempre interrompe a mídia anterior antes de atribuir a nova Media para evitar tela preta intermitente
         player.stop()
+        activeVoutCount = 0
 
-        // Ativa aceleração por hardware (HW) sem forçar, permitindo fallback automático para software (SW)
-        media.setHWDecoderEnabled(true, false)
-        media.addOption(":codec=mediacodec_ndk,mediacodec_jni,all")
+        // Ativa aceleração por hardware (HW) sem forçar, permitindo fallback automático para software (SW).
+        // Na 2ª tentativa de recuperação de tela preta (allowHwDecoder = false), força decodificação SW limpa.
+        if (allowHwDecoder) {
+            media.setHWDecoderEnabled(true, false)
+            media.addOption(":codec=mediacodec_ndk,mediacodec_jni,all")
+        } else {
+            media.setHWDecoderEnabled(false, false)
+            media.addOption(":codec=avcodec,all")
+        }
 
         currentMediaUri = uri
         pendingSeekPositionMs = startPositionMs.coerceAtLeast(0L)
@@ -287,15 +395,95 @@ class VlcPlayerEngine(context: Context) {
         if (startPositionMs > 1000L) {
             player.time = startPositionMs
         }
-        mainHandler.post { applyAspectRatioInternal(currentAspectRatio) }
+        mainHandler.post {
+            mediaPlayer?.updateVideoSurfaces()
+            applyAspectRatioInternal(currentAspectRatio)
+            if (attachedLayout != null && activeVoutCount <= 0) {
+                scheduleVoutWatchdog(VOUT_WATCHDOG_INITIAL_MS)
+            }
+        }
+    }
+
+    private fun scheduleVoutWatchdog(delayMs: Long) {
+        if (isReleased || attachedLayout == null) return
+        cancelVoutWatchdog()
+        val expectedGen = playGeneration
+        val runnable = Runnable {
+            recoverMissingVideoOutput(expectedGen)
+        }
+        voutWatchdogRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelVoutWatchdog() {
+        voutWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        voutWatchdogRunnable = null
+    }
+
+    private fun cancelPendingRecovery() {
+        pendingRecoveryRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRecoveryRunnable = null
+    }
+
+    /**
+     * Recuperação automática anti-tela-preta (equivalente automático a pular e voltar o vídeo):
+     * Se o vídeo estiver tocando áudio com Surface anexada, mas activeVoutCount == 0:
+     * - Tentativa 1: para o decoder, aguarda 160ms para liberar o MediaCodec único da central e reabre em HW na mesma posição.
+     * - Tentativa 2: se ainda continuar sem saída de vídeo, reabre em modo Software (SW) na mesma posição.
+     */
+    private fun recoverMissingVideoOutput(expectedGen: Long) {
+        voutWatchdogRunnable = null
+        if (isReleased || expectedGen != playGeneration) return
+        val player = mediaPlayer ?: return
+        val uri = currentMediaUri ?: return
+        if (attachedLayout == null || !player.hasMedia() || !player.isPlaying) return
+        if (activeVoutCount > 0) return
+
+        // Não tenta recuperar arquivos puramente de áudio (0 faixas de vídeo)
+        val videoTracks = runCatching { player.videoTracksCount }.getOrDefault(-1)
+        if (videoTracks == 0) return
+
+        if (recoveryAttemptsForCurrentMedia >= MAX_VOUT_RECOVERY_ATTEMPTS) return
+        recoveryAttemptsForCurrentMedia++
+        val useHwDecoder = recoveryAttemptsForCurrentMedia == 1
+        val resumePos = getPositionMs()
+
+        // Libera completamente o slot de hardware MediaCodec antes de recriar a sessão de vídeo
+        player.stop()
+        activeVoutCount = 0
+
+        cancelPendingRecovery()
+        val recovery = Runnable {
+            pendingRecoveryRunnable = null
+            if (isReleased || expectedGen != playGeneration) return@Runnable
+            if (attachedLayout == null) return@Runnable
+            openAndStartMedia(
+                uri = uri,
+                startPositionMs = resumePos,
+                allowHwDecoder = useHwDecoder
+            )
+        }
+        pendingRecoveryRunnable = recovery
+        mainHandler.postDelayed(recovery, CODEC_RELEASE_SETTLE_MS)
     }
 
     fun play() {
         applyEffectiveVolume()
-        mediaPlayer?.play()
+        val player = mediaPlayer ?: return
+        player.play()
+        mainHandler.post {
+            if (!isReleased && attachedLayout != null) {
+                mediaPlayer?.updateVideoSurfaces()
+                applyAspectRatioInternal(currentAspectRatio)
+                if (activeVoutCount <= 0) {
+                    scheduleVoutWatchdog(VOUT_WATCHDOG_SURFACE_MS)
+                }
+            }
+        }
     }
 
     fun pause() {
+        cancelVoutWatchdog()
         val pos = mediaPlayer?.time?.coerceAtLeast(0L) ?: 0L
         if (pos > 0L) lastKnownPositionMs = pos
         mediaPlayer?.pause()
@@ -319,6 +507,23 @@ class VlcPlayerEngine(context: Context) {
         lastKnownPositionMs = clamped
         lastNotifiedTimeBucket = -1L
         player.time = clamped
+        if (attachedLayout != null && player.isPlaying && activeVoutCount <= 0) {
+            scheduleVoutWatchdog(VOUT_WATCHDOG_SURFACE_MS)
+        }
+    }
+
+    /**
+     * Chamado quando a Activity volta para primeiro plano (retorno da câmera de ré, tela apagada ou troca de app).
+     */
+    fun onActivityResumed() {
+        mainHandler.post {
+            if (isReleased) return@post
+            mediaPlayer?.updateVideoSurfaces()
+            applyAspectRatioInternal(currentAspectRatio)
+            if (attachedLayout != null && mediaPlayer?.isPlaying == true && activeVoutCount <= 0) {
+                scheduleVoutWatchdog(VOUT_WATCHDOG_SURFACE_MS)
+            }
+        }
     }
 
     fun getPositionMs(): Long {
@@ -390,6 +595,9 @@ class VlcPlayerEngine(context: Context) {
 
     fun release() {
         isReleased = true
+        cancelVoutWatchdog()
+        cancelPendingRecovery()
+        activeVoutCount = 0
         pendingLayout = null
         pendingPlayRequest = null
         mediaPlayer?.stop()

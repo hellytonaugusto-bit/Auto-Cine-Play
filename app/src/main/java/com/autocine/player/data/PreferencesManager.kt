@@ -60,6 +60,7 @@ data class LastPlaybackSnapshot(
 data class SavedPlayerPrefs(
     val folderUri: String = "",
     val folderDisplayName: String = "Selecione uma pasta (USB / SD / Interna)",
+    val lastRelativePath: List<String> = emptyList(),
     val activeStorageSlot: StorageSlot = StorageSlot.USB,
     val usbFolderUri: String = "",
     val usbFolderName: String = "Pen Drive",
@@ -118,6 +119,7 @@ class PreferencesManager(private val context: Context) {
     private object Keys {
         val FOLDER_URI = stringPreferencesKey("saved_folder_uri")
         val FOLDER_NAME = stringPreferencesKey("saved_folder_name")
+        val LAST_RELATIVE_PATH = stringPreferencesKey("last_relative_path")
         val ACTIVE_STORAGE_SLOT = stringPreferencesKey("active_storage_slot")
         val USB_FOLDER_URI = stringPreferencesKey("usb_folder_uri")
         val USB_FOLDER_NAME = stringPreferencesKey("usb_folder_name")
@@ -138,9 +140,12 @@ class PreferencesManager(private val context: Context) {
     }
 
     val prefsFlow: Flow<SavedPlayerPrefs> = context.dataStore.data.map { prefs ->
+        val rawRelPath = prefs[Keys.LAST_RELATIVE_PATH].orEmpty()
+        val parsedRelPath = if (rawRelPath.isEmpty()) emptyList() else rawRelPath.split(PATH_SEPARATOR).filter { it.isNotEmpty() }
         SavedPlayerPrefs(
             folderUri = prefs[Keys.FOLDER_URI].orEmpty(),
             folderDisplayName = prefs[Keys.FOLDER_NAME] ?: "Selecione uma pasta (USB / SD / Interna)",
+            lastRelativePath = parsedRelPath,
             activeStorageSlot = prefs[Keys.ACTIVE_STORAGE_SLOT]
                 ?.let { runCatching { StorageSlot.valueOf(it) }.getOrNull() }
                 ?: StorageSlot.USB,
@@ -194,12 +199,17 @@ class PreferencesManager(private val context: Context) {
     }
 
     fun saveLastPlaybackSync(snapshot: LastPlaybackSnapshot, commitImmediately: Boolean = false) {
+        val existingFolderUri = resumePrefs.getString(SYNC_FOLDER_URI, "").orEmpty()
+        val existingFolderName = resumePrefs.getString(SYNC_FOLDER_NAME, "").orEmpty()
+        val effectiveFolderUri = snapshot.folderUri.ifEmpty { existingFolderUri }
+        val effectiveFolderName = snapshot.folderName.ifEmpty { existingFolderName }
+
         val editor = resumePrefs.edit()
             .putString(SYNC_VIDEO_ID, snapshot.videoId)
             .putString(SYNC_VIDEO_URI, snapshot.videoUri)
             .putString(SYNC_VIDEO_NAME, snapshot.videoName)
-            .putString(SYNC_FOLDER_URI, snapshot.folderUri)
-            .putString(SYNC_FOLDER_NAME, snapshot.folderName)
+            .putString(SYNC_FOLDER_URI, effectiveFolderUri)
+            .putString(SYNC_FOLDER_NAME, effectiveFolderName)
             .putString(SYNC_RELATIVE_PATH, snapshot.relativePath.joinToString(PATH_SEPARATOR))
             .putString(SYNC_STORAGE_SLOT, snapshot.storageSlot.name)
             .putBoolean(SYNC_IS_ALL_MODE, snapshot.isAllFoldersMode)
@@ -209,6 +219,79 @@ class PreferencesManager(private val context: Context) {
             editor.commit()
         } else {
             editor.apply()
+        }
+    }
+
+    /**
+     * Grava de forma síncrona (commit em disco) a última pasta/subpasta escolhida pelo usuário
+     * para sobreviver a cortes abruptos de energia (ACC desligado por horas / Cold Boot).
+     */
+    fun saveLastFolderChoiceSync(
+        folderUri: String,
+        folderName: String,
+        relativePath: List<String>,
+        storageSlot: StorageSlot,
+        isAllFoldersMode: Boolean,
+        commitImmediately: Boolean = true
+    ) {
+        val existingFolderUri = resumePrefs.getString(SYNC_FOLDER_URI, "").orEmpty()
+        val existingFolderName = resumePrefs.getString(SYNC_FOLDER_NAME, "").orEmpty()
+        val effectiveFolderUri = folderUri.ifEmpty { existingFolderUri }
+        val effectiveFolderName = folderName.ifEmpty { existingFolderName }
+
+        val editor = resumePrefs.edit()
+            .putString(SYNC_FOLDER_URI, effectiveFolderUri)
+            .putString(SYNC_FOLDER_NAME, effectiveFolderName)
+            .putString(SYNC_RELATIVE_PATH, if (isAllFoldersMode) "" else relativePath.joinToString(PATH_SEPARATOR))
+            .putString(SYNC_STORAGE_SLOT, if (isAllFoldersMode) StorageSlot.ALL.name else storageSlot.name)
+            .putBoolean(SYNC_IS_ALL_MODE, isAllFoldersMode)
+        if (commitImmediately) {
+            editor.commit()
+        } else {
+            editor.apply()
+        }
+    }
+
+    suspend fun saveLastFolderChoice(
+        folderUri: String,
+        folderName: String,
+        relativePath: List<String>,
+        storageSlot: StorageSlot,
+        isAllFoldersMode: Boolean
+    ) {
+        withContext(Dispatchers.IO) {
+            saveLastFolderChoiceSync(
+                folderUri = folderUri,
+                folderName = folderName,
+                relativePath = relativePath,
+                storageSlot = storageSlot,
+                isAllFoldersMode = isAllFoldersMode,
+                commitImmediately = true
+            )
+        }
+        context.dataStore.edit {
+            if (folderUri.isNotEmpty()) {
+                it[Keys.FOLDER_URI] = folderUri
+            }
+            if (folderName.isNotEmpty()) {
+                it[Keys.FOLDER_NAME] = folderName
+            }
+            it[Keys.LAST_RELATIVE_PATH] = if (isAllFoldersMode) "" else relativePath.joinToString(PATH_SEPARATOR)
+            it[Keys.ACTIVE_STORAGE_SLOT] = if (isAllFoldersMode) StorageSlot.ALL.name else storageSlot.name
+            it[Keys.PLAY_ALL_FOLDERS] = isAllFoldersMode
+            if (!isAllFoldersMode && folderUri.isNotEmpty()) {
+                when (storageSlot) {
+                    StorageSlot.USB -> {
+                        it[Keys.USB_FOLDER_URI] = folderUri
+                        it[Keys.USB_FOLDER_NAME] = folderName
+                    }
+                    StorageSlot.SD_CARD -> {
+                        it[Keys.SD_FOLDER_URI] = folderUri
+                        it[Keys.SD_FOLDER_NAME] = folderName
+                    }
+                    else -> Unit
+                }
+            }
         }
     }
 

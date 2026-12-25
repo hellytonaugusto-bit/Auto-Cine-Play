@@ -198,6 +198,38 @@ class StorageRepository(private val context: Context) {
     }
 
     /**
+     * Verifica rapidamente em Dispatchers.IO se a pasta/subpasta escolhida pelo usuário
+     * já está montada e acessível (útil após Cold Boot quando o Pen Drive leva alguns segundos para montar).
+     */
+    suspend fun isFolderAccessible(
+        rootUriString: String,
+        relativePath: List<String> = emptyList()
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (rootUriString.isBlank()) return@withContext false
+        runCatching {
+            if (rootUriString.startsWith("content://")) {
+                val treeUri = Uri.parse(rootUriString)
+                val directDir = tryResolvePhysicalDirectory(treeUri, relativePath)
+                if (directDir != null) {
+                    return@runCatching directDir.exists() && directDir.isDirectory && directDir.canRead()
+                }
+                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val probeUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootDocId)
+                context.contentResolver.query(
+                    probeUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                    null,
+                    null,
+                    null
+                )?.use { true } ?: false
+            } else {
+                val targetDir = relativePath.fold(File(rootUriString)) { acc, seg -> File(acc, seg) }
+                targetDir.exists() && targetDir.isDirectory && targetDir.canRead()
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
      * Lista subpastas imediatas + vídeos do diretório atual de forma ultrarrápida:
      * 1) Usa cache em memória (0 ms) quando já visitado (a menos que forceRefresh == true).
      * 2) Prefere acesso físico direto via java.io.File.listFiles() sempre que acessível.
@@ -217,20 +249,29 @@ class StorageRepository(private val context: Context) {
             directoryCache[cacheKey]?.let { return@withContext it }
         }
 
+        var folderMounted = false
         val snapshot = if (rootUriString.startsWith("content://")) {
             val treeUri = Uri.parse(rootUriString)
             val directDir = tryResolvePhysicalDirectory(treeUri, relativePath)
             if (directDir != null) {
+                folderMounted = directDir.exists() && directDir.isDirectory && directDir.canRead()
                 scanDirectDirectorySnapshot(directDir, relativePath)
             } else {
-                scanSafDirectoryFast(treeUri, relativePath, knownDocumentId)
+                val safSnap = scanSafDirectoryFast(treeUri, relativePath, knownDocumentId)
+                folderMounted = safSnap.videos.isNotEmpty() || safSnap.subfolders.isNotEmpty() ||
+                    isFolderAccessible(rootUriString, relativePath)
+                safSnap
             }
         } else {
             val targetDir = relativePath.fold(File(rootUriString)) { acc, seg -> File(acc, seg) }
+            folderMounted = targetDir.exists() && targetDir.isDirectory && targetDir.canRead()
             scanDirectDirectorySnapshot(targetDir, relativePath)
         }
 
-        directoryCache[cacheKey] = snapshot
+        // Nunca guarda snapshot vazio em cache se o Pen Drive / pasta ainda não terminou de montar no boot
+        if (snapshot.videos.isNotEmpty() || snapshot.subfolders.isNotEmpty() || folderMounted) {
+            directoryCache[cacheKey] = snapshot
+        }
         if (snapshot.videos.isNotEmpty() || snapshot.subfolders.isNotEmpty()) {
             diskIndexCache.writeSnapshot(cacheKey, snapshot)
         }

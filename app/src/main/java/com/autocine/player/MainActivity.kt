@@ -229,11 +229,12 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode) {
             enableImmersiveFullscreen()
         }
-        activeEngine?.reapplyAspectRatio()
+        activeEngine?.onActivityResumed()
+        viewModel.retryRestoreSavedFolderIfNeeded()
     }
 
     override fun onPause() {
-        viewModel.persistPlaybackPosition(commitImmediately = false)
+        viewModel.persistPlaybackPosition(commitImmediately = true)
         super.onPause()
     }
 
